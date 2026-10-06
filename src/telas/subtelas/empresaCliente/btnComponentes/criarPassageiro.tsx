@@ -1,5 +1,5 @@
 import { useTema } from "../../../../hooks/temaContext";
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
 import { useCentroCustoByEmpresa } from "../../../../hooks/useCentrosDeCusto";
 import {
@@ -93,7 +93,44 @@ function ModalCriarPassageiro({
 
   const [imgPreview, setImgPreview] = useState<string>("");
 
-  const { listaCentrosCustos } = useCentroCustoByEmpresa(clienteId);
+  // Estados e ref para o Dropdown pesquisável de Centro de Custo
+  const [buscaCentroCusto, setBuscaCentroCusto] = useState<string>("");
+  const [abrirDropdownCC, setAbrirDropdownCC] = useState<boolean>(false);
+  const dropdownCCRef = useRef<HTMLDivElement>(null);
+
+  const { listaCentrosCustos = [] } = useCentroCustoByEmpresa(clienteId);
+
+  // Fecha o dropdown ao clicar fora dele
+  useEffect(() => {
+    function handleClickFora(e: MouseEvent) {
+      if (
+        dropdownCCRef.current &&
+        !dropdownCCRef.current.contains(e.target as Node)
+      ) {
+        setAbrirDropdownCC(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickFora);
+    return () => document.removeEventListener("mousedown", handleClickFora);
+  }, []);
+
+  // Filtra os centros de custo por nome ou código
+  const centrosCustosFiltrados = useMemo(() => {
+    if (!buscaCentroCusto.trim()) return listaCentrosCustos;
+    const termo = buscaCentroCusto.toLowerCase();
+    return listaCentrosCustos.filter(
+      (cc: any) =>
+        cc.nome?.toLowerCase().includes(termo) ||
+        cc.codigo?.toLowerCase().includes(termo),
+    );
+  }, [listaCentrosCustos, buscaCentroCusto]);
+
+  // Centro de custo selecionado atualmente
+  const centroCustoSelecionado = useMemo(() => {
+    return listaCentrosCustos.find(
+      (cc: any) => String(cc.id) === String(centroCusto),
+    );
+  }, [listaCentrosCustos, centroCusto]);
 
   const carregarImagem = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -385,39 +422,165 @@ function ModalCriarPassageiro({
                   }}
                   value={matricula}
                 />
-                <select
+                <div
+                  ref={dropdownCCRef}
                   style={{
-                    display: "flex",
-                    flexDirection: "row",
+                    position: "relative",
                     width: "50%",
-                    height: 40,
-                    border: "none",
-                    outline: "nome",
-                    backgroundColor: Cor.texto2 + 20,
-                    padding: 10,
-                    borderRadius: 22,
-                    color: Cor.texto2,
                   }}
-                  onChange={(e: { target: { value: any } }) => {
-                    setCentroCusto(e.target.value);
-                  }}
-                  value={centroCusto}
                 >
-                  <option value="" style={{ backgroundColor: Cor.base }}>
-                    Selecione o Centro de Custo
-                  </option>
-                  {listaCentrosCustos.map((cc: any) => {
-                    return (
-                      <option
-                        key={cc.id}
-                        value={cc.id}
-                        style={{ backgroundColor: Cor.base }}
+                  <div
+                    onClick={() => setAbrirDropdownCC((prev) => !prev)}
+                    style={{
+                      display: "flex",
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      height: 40,
+                      backgroundColor: Cor.texto2 + 20,
+                      padding: "0 15px",
+                      borderRadius: 22,
+                      cursor: "pointer",
+                      userSelect: "none",
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: 13,
+                        color: centroCustoSelecionado
+                          ? Cor.texto1 || Cor.primariaTxt
+                          : Cor.texto2,
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                      }}
+                    >
+                      {centroCustoSelecionado
+                        ? `${centroCustoSelecionado.nome} - ${centroCustoSelecionado.codigo}`
+                        : "Selecione o Centro de Custo"}
+                    </span>
+                    <span
+                      style={{
+                        fontFamily: "Icone",
+                        fontSize: 18,
+                        color: Cor.texto2,
+                        transform: abrirDropdownCC
+                          ? "rotate(180deg)"
+                          : "rotate(0deg)",
+                        transition: "transform 0.2s ease",
+                      }}
+                    >
+                      expand_more
+                    </span>
+                  </div>
+
+                  {abrirDropdownCC && (
+                    <div
+                      style={{
+                        position: "absolute",
+                        top: 45,
+                        left: 0,
+                        width: "100%",
+                        backgroundColor: Cor.base,
+                        borderRadius: 16,
+                        boxShadow: Cor.sombra,
+                        border: "1px solid " + Cor.texto2 + 40,
+                        padding: 8,
+                        zIndex: 30,
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 8,
+                      }}
+                    >
+                      {/* Campo de pesquisa interno */}
+                      <input
+                        type="text"
+                        autoFocus
+                        placeholder="Buscar centro de custo..."
+                        value={buscaCentroCusto}
+                        onChange={(e) => setBuscaCentroCusto(e.target.value)}
+                        style={{
+                          width: "100%",
+                          height: 34,
+                          borderRadius: 12,
+                          border: "1px solid " + Cor.texto2 + 30,
+                          backgroundColor: Cor.base2 || Cor.texto2 + 10,
+                          padding: "0 10px",
+                          outline: "none",
+                          fontSize: 12,
+                          color: Cor.texto1 || Cor.primariaTxt,
+                        }}
+                      />
+
+                      {/* Lista de opções filtradas */}
+                      <div
+                        style={{
+                          maxHeight: 180,
+                          overflowY: "auto",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 4,
+                        }}
                       >
-                        {cc.nome} - {cc.codigo}
-                      </option>
-                    );
-                  })}
-                </select>
+                        {centrosCustosFiltrados.length === 0 ? (
+                          <div
+                            style={{
+                              padding: "8px 10px",
+                              fontSize: 12,
+                              color: Cor.texto2,
+                              textAlign: "center",
+                            }}
+                          >
+                            Nenhum centro de custo encontrado.
+                          </div>
+                        ) : (
+                          centrosCustosFiltrados.map((cc: any) => {
+                            const isSelected =
+                              String(cc.id) === String(centroCusto);
+                            return (
+                              <div
+                                key={cc.id}
+                                onClick={() => {
+                                  setCentroCusto(String(cc.id));
+                                  setAbrirDropdownCC(false);
+                                  setBuscaCentroCusto("");
+                                }}
+                                style={{
+                                  padding: "8px 12px",
+                                  borderRadius: 10,
+                                  fontSize: 13,
+                                  cursor: "pointer",
+                                  backgroundColor: isSelected
+                                    ? Cor.primaria + 20
+                                    : "transparent",
+                                  color: isSelected
+                                    ? Cor.primaria
+                                    : Cor.texto1 || Cor.primariaTxt,
+                                  fontWeight: isSelected ? "bold" : "normal",
+                                  transition: "background-color 0.15s ease",
+                                }}
+                                onMouseEnter={(e) => {
+                                  if (!isSelected) {
+                                    e.currentTarget.style.backgroundColor =
+                                      Cor.texto2 + 15;
+                                  }
+                                }}
+                                onMouseLeave={(e) => {
+                                  if (!isSelected) {
+                                    e.currentTarget.style.backgroundColor =
+                                      "transparent";
+                                  }
+                                }}
+                              >
+                                {cc.nome} - {cc.codigo}
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
               <div
                 style={{

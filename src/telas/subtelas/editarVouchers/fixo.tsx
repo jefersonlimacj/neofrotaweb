@@ -21,6 +21,8 @@ export default function EditarVoucherFixo() {
     atob(String(id)),
   );
 
+  console.log("voucherFixoId", voucherFixoId);
+
   const adminLogado = useAdminLogado();
 
   const [empresaCliente, setEmpresaCliente] = useState<any>(0);

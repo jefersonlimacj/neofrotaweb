@@ -1022,7 +1022,7 @@ function DetalhesDoVoucher({
               margin: 5,
             }}
           >
-            Obs.:
+            Observação
           </p>
           <input
             placeholder="Digite aqui sua observação..."

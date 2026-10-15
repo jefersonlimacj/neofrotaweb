@@ -313,6 +313,8 @@ export function useVouchersIds(ids: any, operadoraId: any) {
   const { data, loading, error } = useQuery(GET_VOUCHERS_IDS, {
     variables: { ids, operadoraId },
     fetchPolicy: "cache-and-network",
+
+    skip: !operadoraId || ids.length === 0,
   });
 
   return {
@@ -381,7 +383,6 @@ const GET_VOUCHERS_DATA = gql`
         tipoMotorista
         vCnh
       }
-
       carro {
         id
         placa
@@ -521,6 +522,7 @@ export const GET_VOUCHERS_EXPORTACAO = gql`
       id
       origem
       destino
+      assinatura
       dataHoraProgramado
       dataHoraCriacao
       dataHoraConclusao
@@ -538,6 +540,21 @@ export const GET_VOUCHERS_EXPORTACAO = gql`
       status
       observacao
       observacaoMotorista
+      operadora {
+        id
+        nome
+        slug
+        logoOperadora
+        cnpj
+        rSocial
+        endRua
+        endNumero
+        endBairro
+        endCep
+        endCidade
+        endUf
+        statusOperadora
+      }
       carro {
         id
         placa
@@ -606,6 +623,133 @@ export const GET_VOUCHERS_EXPORTACAO = gql`
         destino
         tributacao
       }
+      solicitante {
+        id
+        nome
+        funcao
+      }
+    }
+  }
+`;
+
+export const GET_VOUCHERS_EXPORTACAO_IDS = gql`
+  query VouchersExportacaoIds($ids: [ID!]!, $operadoraId: ID!) {
+    vouchersIds(ids: $ids, operadoraId: $operadoraId) {
+      id
+      origem
+      destino
+      assinatura
+      dataHoraProgramado
+      dataHoraCriacao
+      dataHoraConclusao
+      valorViagem
+      valorViagemRepasse
+      valorDeslocamento
+      valorDeslocamentoRepasse
+      valorHoraParada
+      valorHoraParadaRepasse
+      valorPedagio
+      valorEstacionamento
+      qntTempoParado
+      natureza
+      tipoCorrida
+      status
+      observacao
+      observacaoMotorista
+
+      operadora {
+        id
+        nome
+        slug
+        logoOperadora
+        cnpj
+        rSocial
+        endRua
+        endNumero
+        endBairro
+        endCep
+        endCidade
+        endUf
+        statusOperadora
+      }
+
+      carro {
+        id
+        placa
+        marca
+        modelo
+        cor
+        ano
+      }
+
+      modeloFixo {
+        id
+        nomeModelo
+        ativo
+      }
+
+      modeloTurno {
+        id
+        nomeModelo
+        ativo
+      }
+
+      adminUsuario {
+        id
+        nome
+      }
+
+      empresaCliente {
+        id
+        nome
+        statusCliente
+      }
+
+      motorista {
+        id
+        nome
+        tipoMotorista
+        statusCnh
+      }
+
+      unidadeCliente {
+        id
+        nome
+        endRua
+        endNumero
+        endBairro
+        endCep
+        endCidade
+        endComplemento
+        endUf
+      }
+
+      passageiros {
+        id
+        horarioEmbarqueReal
+        passageiroId {
+          id
+          nome
+          matricula
+          endBairro
+          endCidade
+          centroCustoClienteId {
+            codigo
+            id
+            nome
+          }
+        }
+        rateio
+        statusPresenca
+      }
+
+      rota {
+        id
+        origem
+        destino
+        tributacao
+      }
+
       solicitante {
         id
         nome

@@ -85,7 +85,7 @@ function ModalPreviewVoucher({
 }) {
   const Cor = useTema().Cor;
   const navigate = useNavigate();
-  
+
   const admin = useAdminLogado();
 
   const { voucherExtraId, loading: loadingExtra } = useVoucherExtraId(
@@ -1414,6 +1414,8 @@ function CardPassageiroVoucher({ p }: { p: any }) {
 
 function Assinatura({ v }: { v: any }) {
   const Cor = useTema().Cor;
+
+  console.log(v)
 
   return (
     <div

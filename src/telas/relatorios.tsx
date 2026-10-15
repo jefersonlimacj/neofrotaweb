@@ -10,6 +10,7 @@ import { useListaAdminFuncionario } from "../hooks/useAdminFuncionario";
 import { useSolicitante } from "../hooks/useSolicitantes";
 import {
   GET_VOUCHERS_EXPORTACAO,
+  GET_VOUCHERS_EXPORTACAO_IDS,
   useEditarVoucher,
   useEditarVouchersEmMassa,
   useVouchersFiltrados,
@@ -24,6 +25,7 @@ import { useNavigate } from "react-router-dom";
 import { useModelosFixos } from "../hooks/useModelosFixos";
 import { useListaModelosTurnoPrev } from "../hooks/useModelosTurnos";
 import { useRotasExtas } from "../hooks/useRotasExtras";
+import { exportarVouchersPDF } from "../hooks/exportarVouchersPDF";
 
 function Relatorios() {
   return BaseTelas({
@@ -36,9 +38,12 @@ function Relatorios() {
   });
 }
 
+export default Relatorios;
+
 interface VoucherExportacao {
   id: string;
   origem: string;
+  assinatura: string;
   destino: string;
   dataHoraProgramado: string;
   dataHoraCriacao: string;
@@ -132,9 +137,7 @@ interface VoucherExportacao {
   };
 }
 
-export default Relatorios;
-
-const STORAGE_KEY = "@NeoFrota:FiltroRelatorioVouchers"
+const STORAGE_KEY = "@NeoFrota:FiltroRelatorioVouchers";
 
 function RelatorioConteudo() {
   const { Cor } = useTema();
@@ -144,6 +147,8 @@ function RelatorioConteudo() {
   const operadoraId = useAdminLogado()?.operadora.id;
 
   const [visivel, setVisivel] = useState<boolean>(false);
+
+  const [exportando, setExportando] = useState(false);
 
   const [modalPreveiw, setModalPreview] = useState(false);
   const [voucherPreview, setVoucherPreview] = useState<any>(null);
@@ -199,20 +204,32 @@ function RelatorioConteudo() {
 
   const [idsParaBusca, setIdsParaBusca] = useState<string[]>([]);
 
-  const { listaVouchersIds } = useVouchersIds(
+  const { listaVouchersIds, loading: loadingBuscaIds } = useVouchersIds(
     idsParaBusca,
     String(operadoraId),
   );
 
-  const listaRelatorio =
-    listaVouchersIds && listaVouchersIds.length > 0
-      ? listaVouchersIds
-      : listaPrincipal;
+  // Identifica se existe uma pesquisa por ID
+  const temBuscaPorId = idsParaBusca.some((id) => String(id).trim() !== "");
+
+  // IDs atualmente pesquisados
+  const idsPesquisados = new Set(idsParaBusca.map((id) => String(id).trim()));
+
+  // Define quais vouchers serão exibidos
+  const listaRelatorio = temBuscaPorId
+    ? (listaVouchersIds ?? []).filter((voucher: any) =>
+        idsPesquisados.has(String(voucher.id)),
+      )
+    : (listaPrincipal ?? []);
 
   const [buscarDadosExportacao, { loading: CarregandoExportacao }] =
     useLazyQuery(GET_VOUCHERS_EXPORTACAO, {
       fetchPolicy: "network-only",
     });
+
+  const [buscarDadosExportacaoIds] = useLazyQuery(GET_VOUCHERS_EXPORTACAO_IDS, {
+    fetchPolicy: "network-only",
+  });
 
   const extrairData = (dataString: string | null | undefined) => {
     if (!dataString) return "-";
@@ -231,6 +248,68 @@ function RelatorioConteudo() {
       second: "2-digit",
       timeZone: "UTC",
     });
+  };
+
+  const obterVouchersParaExportacao = async (): Promise<
+    VoucherExportacao[]
+  > => {
+    // =========================================
+    // 1. PESQUISA POR ID TEM PRIORIDADE
+    // =========================================
+
+    if (temBuscaPorId) {
+      // Evita exportar antes de concluir a pesquisa
+      if (loadingBuscaIds) {
+        throw new Error("Aguarde a conclusão da pesquisa por ID.");
+      }
+
+      // Utiliza somente os IDs dos vouchers
+      // que realmente aparecem no relatório
+      const ids = [
+        ...new Set(listaRelatorio.map((voucher: any) => String(voucher.id))),
+      ];
+
+      if (ids.length === 0) {
+        return [];
+      }
+
+      if (!operadoraId) {
+        throw new Error("Operadora não identificada.");
+      }
+
+      // Busca todos os campos necessários
+      // para Excel e PDF, somente desses IDs
+      const { data } = await buscarDadosExportacaoIds({
+        variables: {
+          ids,
+          operadoraId: String(operadoraId),
+        },
+      });
+
+      const vouchers = (data?.vouchersIds ?? []) as VoucherExportacao[];
+
+      // Mantém exatamente os IDs exibidos e
+      // a ordem da lista do relatório
+      const vouchersPorId = new Map(
+        vouchers.map((voucher) => [String(voucher.id), voucher]),
+      );
+
+      return ids
+        .map((id) => vouchersPorId.get(id as string))
+        .filter(
+          (voucher): voucher is VoucherExportacao => voucher !== undefined,
+        );
+    }
+
+    // =========================================
+    // 2. EXPORTAÇÃO PELOS FILTROS GERAIS
+    // =========================================
+
+    const { data } = await buscarDadosExportacao({
+      variables: { filtro },
+    });
+
+    return (data?.vouchersFiltrados ?? []) as VoucherExportacao[];
   };
 
   const prepararDadosParaExcel = (vouchers: VoucherExportacao[]) => {
@@ -463,6 +542,68 @@ function RelatorioConteudo() {
     }
   };
 
+  const executarExportacao = async (
+    gerarArquivo: (vouchers: VoucherExportacao[]) => void | Promise<void>,
+  ) => {
+    if (exportando) return;
+
+    setExportando(true);
+
+    try {
+      const vouchers = await obterVouchersParaExportacao();
+
+      if (vouchers.length === 0) {
+        alert("Nenhum voucher encontrado para exportação.");
+        return;
+      }
+
+      await gerarArquivo(vouchers);
+    } catch (error) {
+      console.error("Erro na exportação:", error);
+
+      alert(
+        error instanceof Error ? error.message : "Ocorreu um erro ao exportar.",
+      );
+    } finally {
+      setExportando(false);
+    }
+  };
+
+  // RELATÓRIO GERAL
+  const ExportarRelatorioGeral = async () => {
+    await executarExportacao((vouchers) => {
+      const dados = prepararDadosParaExcel(vouchers);
+
+      exportarPlanilhaFunc(
+        dados,
+        `Relatorio_${nomeOperadora}_Geral_${formatarParaYMD(hoje)}`,
+        "xlsx",
+      );
+    });
+  };
+
+  // RELATÓRIO POR CENTRO DE CUSTO
+  const ExportarRelatorioCentroCusto = async () => {
+    await executarExportacao((vouchers) => {
+      const dados = prepararDadosParaExcelCentroCusto(vouchers);
+
+      exportarPlanilhaFunc(
+        dados,
+        `Relatorio_${nomeOperadora}_CentroCusto_${formatarParaYMD(hoje)}`,
+        "xlsx",
+      );
+    });
+  };
+
+  // IMPRESSÃO DE VOUCHERS EM PDF
+  const ExportarPDF = async () => {
+    await executarExportacao((vouchers) => {
+      exportarVouchersPDF(vouchers, {
+        nome: nomeOperadora || "NEOFROTA GESTÃO DE TRANSPORTES",
+      });
+    });
+  };
+
   return (
     <>
       <div
@@ -507,7 +648,9 @@ function RelatorioConteudo() {
           filtroAtivo={filtro}
           setFiltroAtivo={setFiltro}
           setIdsParaBusca={setIdsParaBusca}
-          exportarPlanilha={ExportarPlanilha}
+          exportarRelatorioGeral={ExportarRelatorioGeral}
+          exportarRelatorioCentroCusto={ExportarRelatorioCentroCusto}
+          exportarPDF={ExportarPDF}
           carregandoExportacao={CarregandoExportacao}
         />
         <TabelaVouchersFiltrados
@@ -3035,13 +3178,17 @@ function BaseFiltros({
   filtroAtivo,
   setFiltroAtivo,
   setIdsParaBusca,
-  exportarPlanilha,
+  exportarRelatorioGeral,
+  exportarRelatorioCentroCusto,
   carregandoExportacao,
+  exportarPDF,
 }: {
   filtroAtivo: any;
   setFiltroAtivo: any;
   setIdsParaBusca: any;
-  exportarPlanilha: any;
+  exportarRelatorioGeral: any;
+  exportarRelatorioCentroCusto: any;
+  exportarPDF: any;
   carregandoExportacao: any;
 }) {
   const [filtro, setFiltro] = useState(filtroAtivo);
@@ -3055,7 +3202,7 @@ function BaseFiltros({
     filtro.empresaClienteId || "0",
   );
   const { listaModelos } = useModelosFixos(String(operId));
-  
+
   const listaModelosEmpresa = listaModelos.filter((modelo: any) => {
     if (!filtro.empresaClienteId) return true;
     return modelo.empresaCliente.id === filtro.empresaClienteId;
@@ -3103,12 +3250,11 @@ function BaseFiltros({
     setIdsParaBusca(idsProcessados);
   };
 
-  
   const hoje = new Date();
   const primeiroDia = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
   const ultimoDia = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0);
 
-   const formatarParaYMD = (data: Date) => {
+  const formatarParaYMD = (data: Date) => {
     const ano = data.getFullYear();
     const mes = String(data.getMonth() + 1).padStart(2, "0");
     const dia = String(data.getDate()).padStart(2, "0");
@@ -3137,6 +3283,8 @@ function BaseFiltros({
       unidadeClienteId: "",
     });
   };
+
+  const [menuExportacaoAberto, setMenuExportacaoAberto] = useState(false);
 
   const { Cor } = useTema();
   return (
@@ -3203,6 +3351,7 @@ function BaseFiltros({
           />
           <BtnFiltrar
             $cor={Cor.primaria}
+            $textoCor={"#222"}
             onClick={() => {
               buscarPorIds();
             }}
@@ -3650,7 +3799,9 @@ function BaseFiltros({
                 backgroundColor: "transparent",
                 color: Cor.texto1,
               }}
-             onChange={(e) => handleMudancaExclusiva("modeloFixoId", e.target.value)}
+              onChange={(e) =>
+                handleMudancaExclusiva("modeloFixoId", e.target.value)
+              }
               value={filtro.modeloFixoId || ""}
             >
               <option
@@ -3714,7 +3865,9 @@ function BaseFiltros({
                 backgroundColor: "transparent",
                 color: Cor.texto1,
               }}
-              onChange={(e) => handleMudancaExclusiva("modeloTurnoId", e.target.value)}
+              onChange={(e) =>
+                handleMudancaExclusiva("modeloTurnoId", e.target.value)
+              }
               value={filtro.modeloTurnoId || ""}
             >
               <option
@@ -4027,14 +4180,86 @@ function BaseFiltros({
             alignItems: "center",
           }}
         >
-          <BtnFiltrar $cor={Cor.primaria} onClick={() => handleFiltrar()}>
+          <BtnFiltrar
+            $cor={Cor.primaria}
+            $textoCor={"#222"}
+            onClick={() => handleFiltrar()}
+          >
             Filtrar
           </BtnFiltrar>
-          <BtnFiltrar $cor={Cor.texto2} onClick={() => exportarPlanilha()}>
-            {carregandoExportacao ? "Exportando..." : "Exportar"}
-          </BtnFiltrar>
-          <BtnLimpar $cor={Cor.atencao} onClick={() => limparFiltros()} title="Limpar Filtro de Buscas">
-            <p style={{fontFamily:"Icone", fontSize: 25}}>cleaning_services</p>
+          <ExportarContainer>
+            <BotaoExportar
+              type="button"
+              $cor={Cor.texto2}
+              $textoCor={"#222"}
+              aria-expanded={menuExportacaoAberto}
+              aria-haspopup="menu"
+              onClick={() => setMenuExportacaoAberto(!menuExportacaoAberto)}
+            >
+              {carregandoExportacao ? "Exportando..." : "Exportar"}
+              <span
+                style={{
+                  display: "inline-block",
+                  transition: "transform 0.3s ease",
+                  transform: menuExportacaoAberto
+                    ? "rotate(180deg)"
+                    : "rotate(0deg)",
+                }}
+              >
+                ▾
+              </span>
+            </BotaoExportar>
+
+            <MenuExportacao
+              $aberto={menuExportacaoAberto}
+              $bg={Cor.base2}
+              role="menu"
+            >
+              <ItemExportacao
+                type="button"
+                $textoCor={Cor.texto1}
+                role="menuitem"
+                onClick={() => {
+                  exportarRelatorioGeral();
+                  setMenuExportacaoAberto(false);
+                }}
+              >
+                Relatório Geral
+              </ItemExportacao>
+              <ItemExportacao
+                type="button"
+                $textoCor={Cor.texto1}
+                role="menuitem"
+                onClick={() => {
+                  exportarRelatorioCentroCusto();
+                  setMenuExportacaoAberto(false);
+                }}
+              >
+                Relatório Centro de Custo
+              </ItemExportacao>
+              <ItemExportacao
+                type="button"
+                $textoCor={Cor.texto1}
+                role="menuitem"
+                onClick={() => {
+                  exportarPDF();
+                  setMenuExportacaoAberto(false);
+                }}
+              >
+                Imprimir Vouchers
+              </ItemExportacao>
+            </MenuExportacao>
+          </ExportarContainer>
+
+          <BtnLimpar
+            $cor={Cor.atencao}
+            $textoCor={"#222"}
+            onClick={() => limparFiltros()}
+            title="Limpar Filtro de Buscas"
+          >
+            <p style={{ fontFamily: "Icone", fontSize: 25 }}>
+              cleaning_services
+            </p>
           </BtnLimpar>
         </div>
       </div>
@@ -4042,9 +4267,9 @@ function BaseFiltros({
   );
 }
 
-
 interface BtnLimparProps {
   $cor: string;
+  $textoCor: string;
 }
 
 const BtnLimpar = styled.div<BtnLimparProps>`
@@ -4058,7 +4283,7 @@ const BtnLimpar = styled.div<BtnLimparProps>`
   transition: ease-in-out all 0.1s;
   user-select: none;
   cursor: pointer;
-
+  color: ${({ $textoCor }) => $textoCor};
 
   &:hover {
     scale: 1.02;
@@ -4071,6 +4296,7 @@ const BtnLimpar = styled.div<BtnLimparProps>`
 
 interface BtnFiltrarProps {
   $cor: string;
+  $textoCor: string;
 }
 
 const BtnFiltrar = styled.div<BtnFiltrarProps>`
@@ -4085,6 +4311,7 @@ const BtnFiltrar = styled.div<BtnFiltrarProps>`
   user-select: none;
   cursor: pointer;
   opacity: 1;
+  color: ${({ $textoCor }) => $textoCor};
 
   &:hover {
     scale: 1.02;
@@ -4092,7 +4319,115 @@ const BtnFiltrar = styled.div<BtnFiltrarProps>`
 
   &:active {
     scale: 0.98;
-    opacity: 0.2
+    opacity: 0.2;
+  }
+`;
+
+const ExportarContainer = styled.div`
+  position: relative;
+  width: 45%;
+  flex-shrink: 0;
+  z-index: 20;
+`;
+
+// Botão principal
+const BotaoExportar = styled.button<{ $cor: string; $textoCor: string }>`
+  width: 100%;
+  background-color: ${({ $cor }) => $cor};
+  padding: 12px;
+  border-radius: 14px;
+  border: none;
+  color: ${({ $textoCor }) => $textoCor};
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  font: inherit;
+  cursor: pointer;
+  user-select: none;
+
+  transition:
+    transform 0.2s ease,
+    opacity 0.2s ease;
+
+  &:hover {
+    transform: scale(1.02);
+  }
+
+  &:active {
+    transform: scale(0.98);
+  }
+
+  &:disabled {
+    cursor: wait;
+    opacity: 0.7;
+  }
+`;
+
+// Dropdown animado
+const MenuExportacao = styled.div<{ $aberto: boolean; $bg: string }>`
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 100%;
+  box-sizing: border-box;
+  z-index: 30;
+
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px;
+
+  background-color: ${({ $bg }) => $bg};
+  border-radius: 12px;
+  border: 1px solid rgba(128, 128, 128, 0.2);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  backdrop-filter: blur(8px);
+
+  transform-origin: top center;
+
+  opacity: ${({ $aberto }) => ($aberto ? 1 : 0)};
+  transform: ${({ $aberto }) =>
+    $aberto ? "translateY(0) scaleY(1)" : "translateY(-12px) scaleY(0.95)"};
+
+  visibility: ${({ $aberto }) => ($aberto ? "visible" : "hidden")};
+
+  pointer-events: ${({ $aberto }) => ($aberto ? "auto" : "none")};
+
+  transition:
+    opacity 0.25s ease,
+    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0.25s ease;
+`;
+
+// Itens do menu
+const ItemExportacao = styled.button<{ $textoCor: string }>`
+  width: 100%;
+  padding: 11px 10px;
+
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+
+  color: ${({ $textoCor }) => $textoCor};
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    transform 0.2s ease;
+
+  &:hover {
+    background-color: rgba(128, 128, 128, 0.12);
+    transform: translateX(3px);
+  }
+
+  &:active {
+    transform: scale(0.98);
   }
 `;
 

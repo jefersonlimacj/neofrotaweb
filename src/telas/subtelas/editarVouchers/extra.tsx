@@ -21,6 +21,8 @@ export default function EditarVoucherExtra() {
 
   const { voucherExtraId } = useVoucherExtraId(atob(String(id)));
 
+  console.log(voucherExtraId)
+
   const adminLogado = useAdminLogado();
   const [empresaCliente, setEmpresaCliente] = useState<any>(0);
   const [unidadeEmpresaCliente, setUnidadeEmpresaCliente] = useState<any>(0);

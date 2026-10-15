@@ -35,6 +35,36 @@ function ModeloFixosConteudo() {
   const [motorista, setMotorista] = useState<any>();
   const { listaModelos } = useModelosFixos(String(operadoraId));
 
+  console.log("listaModelos", listaModelos);
+
+  // const filtrosIniciais = {
+  //   busca: "",
+  //   empresa: "",
+  //   unidade: "",
+  //   status: "todos",
+  //   tipo: "",
+  //   motorista: "",
+  //   veiculo: "",
+  //   horario: "",
+  //   diaSemana: "",
+  //   origem: "",
+  //   destino: "",
+  // };
+
+  // const [filtros, setFiltros] = useState(filtrosIniciais);
+
+  // const alterarFiltro = (campo: any, valor: any) => {
+  //   setFiltros((anterior) => ({
+  //     ...anterior,
+  //     [campo]: valor,
+  //     ...(campo === "empresa" ? { unidade: "" } : {}),
+  //   }));
+  // };
+
+  // const limparFiltros = () => {
+  //   setFiltros({ ...filtrosIniciais });
+  // };
+
   return (
     <>
       <div

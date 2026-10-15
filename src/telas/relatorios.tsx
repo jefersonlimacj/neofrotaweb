@@ -510,38 +510,6 @@ function RelatorioConteudo() {
     });
   };
 
-  const ExportarPlanilha = async () => {
-    const { data } = await buscarDadosExportacao({
-      variables: { filtro },
-    });
-
-    if (data && data.vouchersFiltrados && data.vouchersFiltrados.length > 0) {
-      const vouchers = data.vouchersFiltrados;
-
-      // 1. Gera os dados no formato (Visão Operacional/Geral)
-      const dadosGerais = prepararDadosParaExcel(vouchers);
-
-      // 2. Gera os dados no formato (Visão Financeira/Passageiros)
-      const dadosCentroCusto = prepararDadosParaExcelCentroCusto(vouchers);
-
-      // 3. Exporta o primeiro arquivo (Relatório Geral)
-      exportarPlanilhaFunc(
-        dadosGerais,
-        `Relatorio_${nomeOperadora}_Geral_${formatarParaYMD(hoje)}`,
-        "xlsx",
-      );
-
-      // 4. Exporta o segundo arquivo (Relatório Centro de Custo)
-      exportarPlanilhaFunc(
-        dadosCentroCusto,
-        `Relatorio_${nomeOperadora}_CentroCusto_${formatarParaYMD(hoje)}`,
-        "xlsx",
-      );
-    } else {
-      alert("Nenhum dado encontrado para os filtros selecionados.");
-    }
-  };
-
   const executarExportacao = async (
     gerarArquivo: (vouchers: VoucherExportacao[]) => void | Promise<void>,
   ) => {

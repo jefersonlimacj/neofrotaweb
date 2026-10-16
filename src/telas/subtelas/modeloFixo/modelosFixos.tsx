@@ -3,855 +3,312 @@ import EditPerfil from "../../../componentes/editPerfil";
 import { useTema } from "../../../hooks/temaContext";
 import { useListaClientes } from "../../../hooks/useEmpresaCliente";
 import { useUnidadeCliente } from "../../../hooks/useUnidadesClientes";
-import { useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { useMotorista } from "../../../hooks/useMotorista";
 import styled from "styled-components";
 import { useNavigate } from "react-router-dom";
 import { useAdminLogado } from "../../../hooks/AdminLogado";
-import {
-  useEditarModeloVoucherFixo,
-  useModelosFixos,
-} from "../../../hooks/useModelosFixos";
+import { useEditarModeloVoucherFixo, useModelosFixos } from "../../../hooks/useModelosFixos";
 import CircularProgress from "@mui/material/CircularProgress";
 
-export function ModelosFixos() {
-  return BaseTelas({
-    conteudo: (
-      <>
-        <EditPerfil />
-        <ModeloFixosConteudo />
-      </>
-    ),
+type DiaSemana = "segunda" | "terca" | "quarta" | "quinta" | "sexta" | "sabado" | "domingo";
+type StatusFiltro = "todos" | "ativos" | "inativos";
+type TipoFiltro = "" | "Entrada" | "Saida";
+type FiltrosModelo = {
+  busca: string;
+  empresa: string;
+  unidade: string;
+  status: StatusFiltro;
+  tipo: TipoFiltro;
+  motorista: string;
+  veiculo: string;
+  horario: string;
+  diaSemana: "" | DiaSemana;
+  origem: string;
+  destino: string;
+};
+
+type Identificavel = { id?: string | number; nome?: string | null };
+type Configuracao = {
+  id?: string | number;
+  tipo?: string | null;
+  origem?: string | null;
+  destino?: string | null;
+  horario?: string | null;
+  motorista?: Identificavel | null;
+  carro?: { placa?: string | null; marca?: string | null; modelo?: string | null; cor?: string | null } | null;
+} & Partial<Record<DiaSemana, boolean>>;
+type Modelo = {
+  id: string | number;
+  nomeModelo?: string | null;
+  ativo?: boolean;
+  empresaCliente?: Identificavel | null;
+  unidadeCliente?: Identificavel | null;
+  configuracoes?: Configuracao[] | null;
+};
+
+const FILTROS_INICIAIS: FiltrosModelo = {
+  busca: "", empresa: "", unidade: "", status: "todos", tipo: "",
+  motorista: "", veiculo: "", horario: "", diaSemana: "", origem: "", destino: "",
+};
+
+const DIAS: { valor: DiaSemana; titulo: string }[] = [
+  { valor: "segunda", titulo: "Segunda-feira" },
+  { valor: "terca", titulo: "Terça-feira" },
+  { valor: "quarta", titulo: "Quarta-feira" },
+  { valor: "quinta", titulo: "Quinta-feira" },
+  { valor: "sexta", titulo: "Sexta-feira" },
+  { valor: "sabado", titulo: "Sábado" },
+  { valor: "domingo", titulo: "Domingo" },
+];
+
+const texto = (valor: unknown) => String(valor ?? "").normalize("NFD")
+  .replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+const contem = (valor: unknown, filtro: string) => texto(valor).includes(texto(filtro));
+const mesmoId = (a: unknown, b: unknown) => String(a ?? "") === String(b ?? "");
+
+/** Todos os campos de configuração devem coincidir na MESMA configuração. */
+function correspondeAoFiltro(modelo: Modelo, filtros: FiltrosModelo): boolean {
+  if (filtros.busca && !(
+    contem(modelo.id, filtros.busca) || contem(modelo.nomeModelo, filtros.busca)
+  )) return false;
+  if (filtros.status === "ativos" && modelo.ativo !== true) return false;
+  if (filtros.status === "inativos" && modelo.ativo !== false) return false;
+  if (filtros.empresa && !mesmoId(modelo.empresaCliente?.id, filtros.empresa)) return false;
+  if (filtros.unidade && !mesmoId(modelo.unidadeCliente?.id, filtros.unidade)) return false;
+
+  const temFiltroConfig = Boolean(
+    filtros.tipo || filtros.motorista || filtros.veiculo || filtros.horario ||
+    filtros.diaSemana || filtros.origem || filtros.destino
+  );
+  if (!temFiltroConfig) return true;
+
+  return (modelo.configuracoes ?? []).some((config) => {
+    if (filtros.tipo && texto(config.tipo) !== texto(filtros.tipo)) return false;
+    if (filtros.motorista && !mesmoId(config.motorista?.id, filtros.motorista)) return false;
+    if (filtros.veiculo && ![
+      config.carro?.placa, config.carro?.marca, config.carro?.modelo, config.carro?.cor,
+    ].some((item) => contem(item, filtros.veiculo))) return false;
+    if (filtros.horario && !contem(config.horario, filtros.horario)) return false;
+    if (filtros.diaSemana && config[filtros.diaSemana] !== true) return false;
+    if (filtros.origem && !contem(config.origem, filtros.origem)) return false;
+    if (filtros.destino && !contem(config.destino, filtros.destino)) return false;
+    return true;
   });
+}
+
+export function ModelosFixos() {
+  return BaseTelas({ conteudo: <><EditPerfil /><ModeloFixosConteudo /></> });
 }
 
 function ModeloFixosConteudo() {
   const { Cor } = useTema();
+  const operadoraId = useAdminLogado()?.operadora?.id;
+  const { listaModelos } = useModelosFixos(String(operadoraId ?? "0"));
+  const [filtros, setFiltros] = useState<FiltrosModelo>({ ...FILTROS_INICIAIS });
+  const [statusAlterados, setStatusAlterados] = useState<Record<string, boolean>>({});
 
-  const operadoraId = useAdminLogado()?.operadora.id;
+  const alterarFiltro = <K extends keyof FiltrosModelo>(campo: K, valor: FiltrosModelo[K]) => {
+    setFiltros((anterior) => ({
+      ...anterior,
+      [campo]: valor,
+      ...(campo === "empresa" ? { unidade: "" } : {}),
+    }));
+  };
+  const limparFiltros = () => setFiltros({ ...FILTROS_INICIAIS });
 
-  const [empresaCliente, setEmpresaCliente] = useState<any>();
-  const [unidadeEmpresaCliente, setUnidadeEmpresaCliente] = useState<any>();
-  const [motorista, setMotorista] = useState<any>();
-  const { listaModelos } = useModelosFixos(String(operadoraId));
-
-  console.log("listaModelos", listaModelos);
-
-  // const filtrosIniciais = {
-  //   busca: "",
-  //   empresa: "",
-  //   unidade: "",
-  //   status: "todos",
-  //   tipo: "",
-  //   motorista: "",
-  //   veiculo: "",
-  //   horario: "",
-  //   diaSemana: "",
-  //   origem: "",
-  //   destino: "",
-  // };
-
-  // const [filtros, setFiltros] = useState(filtrosIniciais);
-
-  // const alterarFiltro = (campo: any, valor: any) => {
-  //   setFiltros((anterior) => ({
-  //     ...anterior,
-  //     [campo]: valor,
-  //     ...(campo === "empresa" ? { unidade: "" } : {}),
-  //   }));
-  // };
-
-  // const limparFiltros = () => {
-  //   setFiltros({ ...filtrosIniciais });
-  // };
+  const modelosFiltrados = useMemo(() => {
+    const modelos = Array.isArray(listaModelos) ? (listaModelos as Modelo[]) : [];
+    return modelos.map((modelo) => ({
+      ...modelo,
+      ativo: statusAlterados[String(modelo.id)] ?? modelo.ativo,
+    })).filter((modelo) => correspondeAoFiltro(modelo, filtros));
+  }, [listaModelos, filtros, statusAlterados]);
 
   return (
-    <>
-      <div
-        style={{
-          width: "100%",
-          height: "100vh",
-          display: "flex",
-          padding: "25px 15px 0 15px",
-          flexDirection: "column",
-          justifyContent: "flex-start",
-          alignItems: "center",
-          gap: 10,
-        }}
-      >
-        <div
-          style={{
-            width: "100%",
-            display: "flex",
-            flexDirection: "row",
-            justifyContent: "flex-start",
-            alignItems: "center",
-            gap: 10,
-          }}
-        >
-          <h3 style={{ color: Cor.textoFixo, fontSize: "20px" }}>
-            Roteiros Fixos
-          </h3>
-          <div
-            style={{
-              width: "75%",
-              height: 1,
-              backgroundColor: Cor.primaria,
-            }}
-          />
-        </div>
-        <Filtros
-          empresaCliente={empresaCliente}
-          setEmpresaCliente={setEmpresaCliente}
-          unidadeEmpresaCliente={unidadeEmpresaCliente}
-          setUnidadeEmpresaCliente={setUnidadeEmpresaCliente}
-          motorista={motorista}
-          setMotorista={setMotorista}
-        />
-        <Cabecalho />
-        <div
-          style={{
-            width: "100%",
-            height: "100%",
-            paddingTop: 10,
-            display: "flex",
-            flexDirection: "column",
-            gap: 5,
-            paddingBottom: 15,
-            overflowY: "auto",
-            borderTop: `1px solid ${Cor.fixo}`,
-            overflow: "auto",
-            scrollbarColor: `${Cor.secundaria} ${Cor.base + "00"}`,
-          }}
-        >
-          {listaModelos.map((mv: any) => {
-            return <LinhaModeloFixo key={mv.id} mv={mv} />;
-          })}
-        </div>
+    <div style={{ width: "100%", height: "100vh", display: "flex", padding: "25px 15px 15px", flexDirection: "column", gap: 10 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <h3 style={{ color: Cor.textoFixo, fontSize: 20, whiteSpace: "nowrap" }}>Roteiros Fixos</h3>
+        <div style={{ flex: 1, height: 1, backgroundColor: Cor.primaria }} />
       </div>
-    </>
-  );
-}
-
-interface BtnNovoRoteiroFixoProps {
-  $cor: string;
-  $texto: string;
-}
-
-const BtnNovoRoteiroFixo = styled.div<BtnNovoRoteiroFixoProps>`
-  display: flex;
-  flex-direction: row;
-  gap: 5px;
-  padding: 0 15px;
-  justify-content: center;
-  align-items: center;
-  border-radius: 14px;
-  background-color: ${({ $cor }) => $cor}30;
-  color: ${({ $texto }) => $texto}DD;
-  cursor: pointer;
-  border: 1px solid ${({ $cor }) => $cor};
-  transition: ease-in-out all 0.1s;
-  user-select: none;
-
-  &:hover {
-    background-color: ${({ $cor }) => $cor}15;
-    color: ${({ $texto }) => $texto};
-    scale: 1.03;
-  }
-
-  &:active {
-    background-color: ${({ $cor }) => $cor}35;
-    color: ${({ $texto }) => $texto}90;
-  }
-`;
-
-function Filtros({
-  empresaCliente,
-  setEmpresaCliente,
-  unidadeEmpresaCliente,
-  setUnidadeEmpresaCliente,
-  motorista,
-  setMotorista,
-}: {
-  empresaCliente: any;
-  setEmpresaCliente: any;
-  unidadeEmpresaCliente: any;
-  setUnidadeEmpresaCliente: any;
-  motorista: any;
-  setMotorista: any;
-}) {
-  const { Cor } = useTema();
-
-  const operId = useAdminLogado()?.operadora.id;
-
-  const { listaMotoristas } = useMotorista(operId);
-  const { listaClientes } = useListaClientes(operId || "0");
-  const { listaUnidades, loading } = useUnidadeCliente(empresaCliente || "0");
-
-  const navigate = useNavigate();
-
-  return (
-    <div
-      style={{
-        width: "100%",
-        marginTop: 10,
-        padding: 15,
-        backgroundColor: Cor.base2,
-        borderRadius: 22,
-        boxShadow: Cor.sombra,
-        opacity: loading ? 0.6 : 1,
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "row",
-          gap: 2,
-          justifyContent: "space-between",
-        }}
-      >
-        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-          <p
-            style={{
-              fontSize: 14,
-              color: Cor.primariaTxt,
-              fontWeight: "bold",
-            }}
-          >
-            Consulta Roteiros Fixos
-          </p>
-          <p style={{ fontSize: 12, color: Cor.texto2, marginBottom: 5 }}>
-            Gerencie e acompanhe os modelos cadastrados filtrando por dados
-            específicos.
-          </p>
-        </div>
-        <BtnNovoRoteiroFixo
-          $cor={Cor.fixo}
-          $texto={Cor.textoFixo}
-          onClick={() => navigate("/novofixo")}
-        >
-          <p
-            style={{
-              fontFamily: "Icone",
-              fontSize: 20,
-            }}
-          >
-            history
-          </p>
-          <p style={{ fontWeight: 500 }}>Novo Roteiro Fixo</p>
-        </BtnNovoRoteiroFixo>
-      </div>
-
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "row",
-          width: "100%",
-          justifyContent: "space-between",
-          alignItems: "center",
-        }}
-      >
-        <div style={{ display: "flex", flexDirection: "column", width: "25%" }}>
-          <p
-            style={{
-              fontSize: 14,
-              color: Cor.textoFixo + "BB",
-              fontWeight: "bold",
-              margin: 5,
-            }}
-          >
-            Cód. Roteiro:
-          </p>
-          <div
-            style={{
-              width: "100%",
-              border: `1px solid ${Cor.texto2 + 50}`,
-              padding: 10,
-              borderRadius: 14,
-            }}
-          >
-            <input
-              placeholder="Digite aqui..."
-              style={{
-                width: "100%",
-                outline: "none",
-                border: "none",
-                backgroundColor: "transparent",
-                color: Cor.texto1,
-              }}
-            />
-          </div>
-        </div>
-        <div style={{ display: "flex", flexDirection: "column", width: "20%" }}>
-          <p
-            style={{
-              fontSize: 14,
-              color: Cor.textoFixo + "BB",
-              fontWeight: "bold",
-              margin: 5,
-            }}
-          >
-            Cliente:
-          </p>
-          <div
-            style={{
-              width: "100%",
-              border: `1px solid ${Cor.texto2 + 50}`,
-              padding: 10,
-              borderRadius: 14,
-            }}
-          >
-            <select
-              name=""
-              id=""
-              style={{
-                outline: "none",
-                border: "none",
-                width: "100%",
-                backgroundColor: "transparent",
-                color: Cor.texto1,
-              }}
-              onChange={(e) => setEmpresaCliente(e.target.value)}
-              value={empresaCliente}
-            >
-              <option
-                value={""}
-                style={{ backgroundColor: Cor.base2, color: Cor.texto2 + 70 }}
-              >
-                Selecione uma Empresa
-              </option>
-              {listaClientes?.map((cliente: any) => {
-                return (
-                  <option
-                    value={cliente.id}
-                    key={cliente?.id}
-                    style={{
-                      backgroundColor: Cor.base2,
-                      padding: 15,
-                      margin: 10,
-                    }}
-                  >
-                    {cliente?.nome}
-                  </option>
-                );
-              })}
-            </select>
-          </div>
-        </div>
-        <div style={{ display: "flex", flexDirection: "column", width: "25%" }}>
-          <p
-            style={{
-              fontSize: 14,
-              color: Cor.textoFixo + "BB",
-              fontWeight: "bold",
-              margin: 5,
-            }}
-          >
-            Unidade:
-          </p>
-          <div
-            style={{
-              width: "100%",
-              border: `1px solid ${Cor.texto2 + 50}`,
-              padding: 10,
-              borderRadius: 14,
-            }}
-          >
-            <select
-              name=""
-              id=""
-              style={{
-                outline: "none",
-                border: "none",
-                width: "100%",
-                backgroundColor: "transparent",
-                color: Cor.texto1,
-              }}
-              onChange={(e) => setMotorista(e.target.value)}
-              value={motorista}
-              disabled={loading}
-            >
-              <option
-                value={""}
-                style={{ backgroundColor: Cor.base2, color: Cor.texto2 + 70 }}
-              >
-                Selecione um motorista
-              </option>
-              {listaUnidades?.map((Unidade: any) => {
-                return (
-                  <option
-                    value={Unidade?.id}
-                    key={Unidade?.id}
-                    style={{
-                      backgroundColor: Cor.base2,
-                      padding: 15,
-                      margin: 10,
-                    }}
-                  >
-                    {Unidade?.nome}
-                  </option>
-                );
-              })}
-            </select>
-          </div>
-        </div>
-        <div style={{ display: "flex", flexDirection: "column", width: "25%" }}>
-          <p
-            style={{
-              fontSize: 14,
-              color: Cor.textoFixo + "BB",
-              fontWeight: "bold",
-              margin: 5,
-            }}
-          >
-            Motorista:
-          </p>
-          <div
-            style={{
-              width: "100%",
-              border: `1px solid ${Cor.texto2 + 50}`,
-              padding: 10,
-              borderRadius: 14,
-            }}
-          >
-            <select
-              name=""
-              id=""
-              style={{
-                outline: "none",
-                border: "none",
-                width: "100%",
-                backgroundColor: "transparent",
-                color: Cor.texto1,
-              }}
-              onChange={(e) => setUnidadeEmpresaCliente(e.target.value)}
-              value={unidadeEmpresaCliente}
-              disabled={loading}
-            >
-              <option
-                value={""}
-                style={{ backgroundColor: Cor.base2, color: Cor.texto2 + 70 }}
-              >
-                Selecione uma Unidade
-              </option>
-              {listaMotoristas?.map((m: any) => {
-                return (
-                  <option
-                    value={m?.id}
-                    key={m?.id}
-                    style={{
-                      backgroundColor: Cor.base2,
-                      padding: 15,
-                      margin: 10,
-                    }}
-                  >
-                    {m?.nome}
-                  </option>
-                );
-              })}
-            </select>
-          </div>
+      <Filtros filtros={filtros} alterarFiltro={alterarFiltro} limparFiltros={limparFiltros}
+        quantidade={modelosFiltrados.length} total={Array.isArray(listaModelos) ? listaModelos.length : 0} />
+      <div style={{ minHeight: 0, flex: 1, overflowX: "auto", display: "flex", flexDirection: "column" }}>
+        <div style={{ minWidth: 1000 }}><Cabecalho /></div>
+        <div style={{ minWidth: 1000, overflowY: "auto", flex: 1, paddingTop: 10, display: "flex", flexDirection: "column", gap: 5, scrollbarColor: `${Cor.secundaria} transparent` }}>
+          {modelosFiltrados.length ? modelosFiltrados.map((mv) => <LinhaModeloFixo key={mv.id} mv={mv} onStatusChange={(ativo) => setStatusAlterados((anterior) => ({ ...anterior, [String(mv.id)]: ativo }))} />) : (
+            <div style={{ textAlign: "center", color: Cor.texto2, padding: 28 }}>Nenhum roteiro encontrado com os filtros selecionados.</div>
+          )}
         </div>
       </div>
     </div>
   );
 }
 
+type PropsFiltros = {
+  filtros: FiltrosModelo;
+  alterarFiltro: <K extends keyof FiltrosModelo>(campo: K, valor: FiltrosModelo[K]) => void;
+  limparFiltros: () => void;
+  quantidade: number;
+  total: number;
+};
+
+function Filtros({ filtros, alterarFiltro, limparFiltros, quantidade, total }: PropsFiltros) {
+  const { Cor } = useTema();
+  const operId = useAdminLogado()?.operadora?.id;
+  const { listaMotoristas } = useMotorista(operId);
+  const { listaClientes } = useListaClientes(String(operId ?? "0"));
+  const { listaUnidades, loading } = useUnidadeCliente(filtros.empresa || "0");
+  const navigate = useNavigate();
+
+  const inputStyle: CSSProperties = {
+    width: "100%", height: 40, boxSizing: "border-box", outline: "none",
+    border: `1px solid ${Cor.texto2}50`, borderRadius: 11,
+    backgroundColor: Cor.base2, color: Cor.texto1, padding: "0 11px",
+    fontSize: 13, colorScheme: "normal",
+  };
+  const labelStyle: CSSProperties = { display: "flex", flexDirection: "column", gap: 5, minWidth: 0, color: Cor.textoFixo, fontSize: 13, fontWeight: 600 };
+  const opcaoStyle: CSSProperties = { backgroundColor: Cor.base2, color: Cor.texto1 };
+
+  return (
+    <div style={{ width: "100%", marginTop: 10, padding: 16, backgroundColor: Cor.base2, borderRadius: 18, boxShadow: Cor.sombra, boxSizing: "border-box" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 14 }}>
+        <div>
+          <div style={{ fontSize: 14, color: Cor.primariaTxt, fontWeight: "bold" }}>Consulta Roteiros Fixos</div>
+          <div style={{ fontSize: 12, color: Cor.texto2, marginTop: 4 }}>Filtre por dados do roteiro e de suas configurações.</div>
+        </div>
+        <BtnNovoRoteiroFixo $cor={Cor.fixo} $texto={Cor.textoFixo} onClick={() => navigate("/novofixo")}>+ Novo Roteiro Fixo</BtnNovoRoteiroFixo>
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12 }}>
+        <label style={labelStyle}>Código ou nome do roteiro
+          <input style={inputStyle} value={filtros.busca} placeholder="Digite código ou nome" onChange={(e) => alterarFiltro("busca", e.target.value)} />
+        </label>
+        <label style={labelStyle}>Cliente
+          <select style={inputStyle} value={filtros.empresa} onChange={(e) => alterarFiltro("empresa", e.target.value)}>
+            <option style={opcaoStyle} value="">Todos os clientes</option>
+            {(listaClientes ?? []).map((item: any) => <option style={opcaoStyle} value={item.id} key={item.id}>{item.nome}</option>)}
+          </select>
+        </label>
+        <label style={labelStyle}>Unidade
+          <select style={inputStyle} value={filtros.unidade} disabled={!filtros.empresa || loading} onChange={(e) => alterarFiltro("unidade", e.target.value)}>
+            <option style={opcaoStyle} value="">{loading ? "Carregando..." : "Todas as unidades"}</option>
+            {(listaUnidades ?? []).map((item: any) => <option style={opcaoStyle} value={item.id} key={item.id}>{item.nome}</option>)}
+          </select>
+        </label>
+        <label style={labelStyle}>Status
+          <select style={inputStyle} value={filtros.status} onChange={(e) => alterarFiltro("status", e.target.value as StatusFiltro)}>
+            <option style={opcaoStyle} value="todos">Todos</option>
+            <option style={opcaoStyle} value="ativos">Ativos</option>
+            <option style={opcaoStyle} value="inativos">Inativos</option>
+          </select>
+        </label>
+        <label style={labelStyle}>Tipo de roteiro
+          <select style={inputStyle} value={filtros.tipo} onChange={(e) => alterarFiltro("tipo", e.target.value as TipoFiltro)}>
+            <option style={opcaoStyle} value="">Entrada e saída</option>
+            <option style={opcaoStyle} value="Entrada">Entrada</option>
+            <option style={opcaoStyle} value="Saida">Saída</option>
+          </select>
+        </label>
+        <label style={labelStyle}>Motorista
+          <select style={inputStyle} value={filtros.motorista} onChange={(e) => alterarFiltro("motorista", e.target.value)}>
+            <option style={opcaoStyle} value="">Todos os motoristas</option>
+            {(listaMotoristas ?? []).map((item: any) => <option style={opcaoStyle} value={item.id} key={item.id}>{item.nome}</option>)}
+          </select>
+        </label>
+        <label style={labelStyle}>Veículo
+          <input style={inputStyle} value={filtros.veiculo} placeholder="Placa, marca, modelo ou cor" onChange={(e) => alterarFiltro("veiculo", e.target.value)} />
+        </label>
+        <label style={labelStyle}>Horário
+          <input style={inputStyle} type="time" value={filtros.horario} onChange={(e) => alterarFiltro("horario", e.target.value)} />
+        </label>
+        <label style={labelStyle}>Dia da semana
+          <select style={inputStyle} value={filtros.diaSemana} onChange={(e) => alterarFiltro("diaSemana", e.target.value as FiltrosModelo["diaSemana"])}>
+            <option style={opcaoStyle} value="">Todos os dias</option>
+            {DIAS.map((dia) => <option style={opcaoStyle} value={dia.valor} key={dia.valor}>{dia.titulo}</option>)}
+          </select>
+        </label>
+        <label style={labelStyle}>Origem
+          <input style={inputStyle} value={filtros.origem} placeholder="Buscar origem" onChange={(e) => alterarFiltro("origem", e.target.value)} />
+        </label>
+        <label style={labelStyle}>Destino
+          <input style={inputStyle} value={filtros.destino} placeholder="Buscar destino" onChange={(e) => alterarFiltro("destino", e.target.value)} />
+        </label>
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10, marginTop: 14 }}>
+        <span style={{ color: Cor.texto2, fontSize: 12 }}>{quantidade} de {total} roteiros encontrados</span>
+        <button type="button" onClick={limparFiltros} style={{ ...inputStyle, width: "auto", cursor: "pointer", padding: "0 16px", fontWeight: 600 }}>Limpar filtros</button>
+      </div>
+    </div>
+  );
+}
+
+const COLUNAS = [
+  { titulo: "Código do Roteiro", largura: "20%" },
+  { titulo: "Rota", largura: "20%" },
+  { titulo: "Tipo", largura: "8%" },
+  { titulo: "Cliente", largura: "12%" },
+  { titulo: "Unidade", largura: "15%" },
+  { titulo: "Motoristas", largura: "20%" },
+  { titulo: "Ação", largura: "5%" },
+];
 function Cabecalho() {
   const { Cor } = useTema();
-  return (
-    <div
-      style={{
-        width: "100%",
-        display: "flex",
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-        paddingLeft: 5,
-        paddingRight: 20,
-        backgroundColor: Cor.fixo,
-        marginBottom: -8,
-      }}
-    >
-      <p
-        style={{
-          width: "20%",
-          color: Cor.base2,
-          fontSize: 14,
-          fontWeight: 400,
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          padding: 5,
-        }}
-      >
-        Código do Roteiro
-      </p>
-      <p
-        style={{
-          width: "20%",
-          color: Cor.base2,
-          fontSize: 14,
-          fontWeight: 400,
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          padding: 5,
-          textAlign: "center",
-          height: 15,
-          borderLeft: `1px solid ${Cor.base2}`,
-        }}
-      >
-        Rota
-      </p>
-      <p
-        style={{
-          width: "5%",
-          color: Cor.base2,
-          fontSize: 14,
-          fontWeight: 400,
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          padding: 5,
-          height: 15,
-          borderLeft: `1px solid ${Cor.base2}`,
-        }}
-      >
-        Tipo
-      </p>
-      <p
-        style={{
-          width: "10%",
-          color: Cor.base2,
-          fontSize: 14,
-          fontWeight: 400,
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          padding: 5,
-          height: 15,
-          borderLeft: `1px solid ${Cor.base2}`,
-        }}
-      >
-        Cliente
-      </p>
-      <p
-        style={{
-          width: "15%",
-          color: Cor.base2,
-          fontSize: 14,
-          fontWeight: 400,
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          padding: 5,
-          height: 15,
-          borderLeft: `1px solid ${Cor.base2}`,
-        }}
-      >
-        Unidade
-      </p>
-      <p
-        style={{
-          width: "25%",
-          color: Cor.base2,
-          fontSize: 14,
-          fontWeight: 400,
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          padding: 5,
-          height: 15,
-          borderLeft: `1px solid ${Cor.base2}`,
-        }}
-      >
-        Motoristas
-      </p>
-      <p
-        style={{
-          width: "5%",
-          color: Cor.base2,
-          fontSize: 14,
-          fontWeight: 400,
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          padding: 5,
-          height: 15,
-          borderLeft: `1px solid ${Cor.base2}`,
-        }}
-      >
-        Ação
-      </p>
-    </div>
-  );
+  return <div style={{ display: "flex", width: "100%", backgroundColor: Cor.fixo, padding: "8px 5px", boxSizing: "border-box" }}>
+    {COLUNAS.map((col) => <div key={col.titulo} style={{ width: col.largura, textAlign: "center", color: Cor.base2, fontSize: 13, borderLeft: `1px solid ${Cor.base2}40`, boxSizing: "border-box" }}>{col.titulo}</div>)}
+  </div>;
 }
 
-interface LinhaModeloFixoProps {
-  $cor: string;
-}
-
-const LinhaModeloFixoStyled = styled.div<LinhaModeloFixoProps>`
-  width: 100%;
-  background-color: ${({ $cor }) => $cor}10;
-  border-radius: 14px;
-  padding: 5px;
-  border: 1px solid ${({ $cor }) => $cor}30;
-  display: flex;
-  flex-direction: row;
-  justify-content: space-between;
-  font-size: 14px;
-  transition: ease-in-out all 0.1s;
-  cursor: pointer;
-
-  &:hover {
-    background-color: ${({ $cor }) => $cor}35;
-  }
-
-  &:active {
-    scale: 0.99;
-  }
-`;
-
-function LinhaModeloFixo({ mv }: { mv: any }) {
+function LinhaModeloFixo({ mv, onStatusChange }: { mv: Modelo; onStatusChange: (ativo: boolean) => void }) {
   const navigate = useNavigate();
-
-  const operId = useAdminLogado()?.operadora.id;
-
-  const [statusVoucher, setStatusVoucher] = useState<boolean>(mv.ativo);
+  const operId = useAdminLogado()?.operadora?.id;
   const { Cor } = useTema();
-
-  const { editarModeloVoucherFixo, loading } = useEditarModeloVoucherFixo(
-    String(operId),
-  );
-
-  const configEntrada = mv.configuracoes?.find(
-    (c: any) => c.tipo === "Entrada",
-  );
-  const configSaida = mv.configuracoes?.find((c: any) => c.tipo === "Saida");
-  return (
-    <LinhaModeloFixoStyled
-      $cor={statusVoucher ? Cor.texto2 : Cor.atencao}
-      onClick={() => navigate(`/editarfixo/${btoa(mv.id)}`)}
-    >
-      <div
-        style={{
-          width: "20%",
-          height: 60,
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          border: `1px solid ${statusVoucher ? Cor.fixo : Cor.atencao}AA`,
-          backgroundColor: statusVoucher ? Cor.fixo + 10 : Cor.atencao + 10,
-          borderRadius: 8,
-          padding: 5,
-          overflow: "hidden",
-        }}
-      >
-        <h5
-          style={{
-            color: statusVoucher ? Cor.textoFixo : Cor.atencao,
-            textAlign: "center",
-            fontSize: 14,
-          }}
-        >
-          {mv?.nomeModelo || "..."}
-        </h5>
-      </div>
-      <div
-        style={{
-          width: "20%",
-          height: 60,
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "center",
-          alignItems: "flex-start",
-          padding: 10,
-          gap: 2,
-        }}
-      >
-        <p style={{ color: statusVoucher ? Cor.textoFixo : Cor.atencao }}>
-          Origem: <strong>{mv.configuracoes[0]?.origem}</strong>
-        </p>
-        <div
-          style={{
-            width: "40%",
-            height: 1,
-            backgroundColor: statusVoucher ? Cor.textoFixo : Cor.atencao,
-          }}
-        />
-        <p style={{ color: statusVoucher ? Cor.textoFixo : Cor.atencao }}>
-          Destino: <strong>{mv.configuracoes[0]?.destino}</strong>
-        </p>
-      </div>
-      <div
-        style={{
-          width: "5%",
-          height: 60,
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "center",
-          alignItems: "center",
-        }}
-      >
-        <p
-          style={{
-            color: statusVoucher ? Cor.textoFixo : Cor.atencao,
-            textAlign: "center",
-          }}
-        >
-          {configEntrada ? "Entrada" : "-"}
-        </p>
-        <p
-          style={{
-            color: statusVoucher ? Cor.textoFixo : Cor.atencao,
-            textAlign: "center",
-          }}
-        >
-          {configSaida ? "Saída" : "-"}
-        </p>
-      </div>
-      <div
-        style={{
-          width: "10%",
-          height: 60,
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          overflow: "hidden",
-          padding: 5,
-        }}
-      >
-        <p
-          style={{
-            color: statusVoucher ? Cor.textoFixo : Cor.atencao,
-            textAlign: "center",
-          }}
-        >
-          {mv.empresaCliente.nome}
-        </p>
-      </div>
-      <div
-        style={{
-          width: "15%",
-          height: 60,
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          overflow: "hidden",
-          padding: 5,
-        }}
-      >
-        <p
-          style={{
-            color: statusVoucher ? Cor.textoFixo : Cor.atencao,
-            textAlign: "center",
-          }}
-        >
-          {mv.unidadeCliente.nome}
-        </p>
-      </div>
-      <div
-        style={{
-          width: "25%",
-          height: 60,
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "center",
-          alignItems: "center",
-          padding: 5,
-          gap: 5,
-        }}
-      >
-        <p
-          style={{
-            color: statusVoucher ? Cor.textoFixo : Cor.atencao,
-            textAlign: "center",
-          }}
-        >
-          {configEntrada ? configEntrada.motorista.nome : "-"}
-        </p>
-        <p
-          style={{
-            color: statusVoucher ? Cor.textoFixo : Cor.atencao,
-            textAlign: "center",
-          }}
-        >
-          {configSaida ? configSaida.motorista.nome : "-"}
-        </p>
-      </div>
-      <div
-        style={{
-          width: "5%",
-          height: 60,
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-        }}
-      >
-        <BtnDesativerModelo
-          $cor={statusVoucher ? Cor.ativo : Cor.atencao}
-          onClick={(e) => {
-            e.stopPropagation();
-            setStatusVoucher(!statusVoucher);
-            editarModeloVoucherFixo(mv.id, { ativo: !statusVoucher });
-          }}
-        >
-          {loading ? (
-            <CircularProgress
-              size={24}
-              thickness={5}
-              sx={{
-                color: statusVoucher ? Cor.ativo : Cor.atencao,
-                "& .MuiCircularProgress-circle": {
-                  strokeLinecap: "round",
-                },
-              }}
-            />
-          ) : (
-            <p style={{ fontFamily: "Icone", userSelect: "none" }}>
-              {statusVoucher ? "autoplay" : "autopause"}
-            </p>
-          )}
-          {/* <p style={{ fontFamily: "Icone", userSelect: "none" }}>
-            progress_activity
-          </p> */}
-        </BtnDesativerModelo>
-      </div>
-    </LinhaModeloFixoStyled>
-  );
+  const statusVoucher = Boolean(mv.ativo);
+  const { editarModeloVoucherFixo, loading } = useEditarModeloVoucherFixo(String(operId ?? "0"));
+  const entrada = mv.configuracoes?.find((c) => texto(c.tipo) === "entrada");
+  const saida = mv.configuracoes?.find((c) => texto(c.tipo) === "saida" || texto(c.tipo) === "saída");
+  const corTexto = statusVoucher ? Cor.textoFixo : Cor.atencao;
+  const cellStyle: CSSProperties = { padding: "5px 8px", minHeight: 60, display: "flex", flexDirection: "column", justifyContent: "center", overflow: "hidden", boxSizing: "border-box", color: corTexto, textAlign: "center", fontSize: 13 };
+  const alterarStatus = async () => {
+    if (loading) return;
+    const novoStatus = !statusVoucher;
+    try {
+      await editarModeloVoucherFixo(mv.id as any, { ativo: novoStatus });
+      onStatusChange(novoStatus);
+    } catch (erro) {
+      console.error("Não foi possível atualizar o status do roteiro", erro);
+    }
+  };
+  return <LinhaModeloFixoStyled $cor={statusVoucher ? Cor.texto2 : Cor.atencao} onClick={() => navigate(`/editarfixo/${btoa(String(mv.id))}`)}>
+    <div style={{ ...cellStyle, width: "20%", fontWeight: 700 }}>{mv.nomeModelo || `Roteiro #${mv.id}`}</div>
+    <div style={{ ...cellStyle, width: "20%", textAlign: "left" }}>
+      <span>Origem: <strong>{mv.configuracoes?.[0]?.origem || "-"}</strong></span>
+      <span>Destino: <strong>{mv.configuracoes?.[0]?.destino || "-"}</strong></span>
+    </div>
+    <div style={{ ...cellStyle, width: "8%" }}><span>{entrada ? "Entrada" : "-"}</span><span>{saida ? "Saída" : "-"}</span></div>
+    <div style={{ ...cellStyle, width: "12%" }}>{mv.empresaCliente?.nome || "-"}</div>
+    <div style={{ ...cellStyle, width: "15%" }}>{mv.unidadeCliente?.nome || "-"}</div>
+    <div style={{ ...cellStyle, width: "20%" }}><span>{entrada?.motorista?.nome || "-"}</span><span>{saida?.motorista?.nome || "-"}</span></div>
+    <div style={{ ...cellStyle, width: "5%", padding: 2 }}>
+      <button type="button" disabled={loading} title={statusVoucher ? "Desativar roteiro" : "Ativar roteiro"}
+        onClick={(e) => { e.stopPropagation(); void alterarStatus(); }}
+        style={{ cursor: loading ? "wait" : "pointer", border: `1px solid ${statusVoucher ? Cor.ativo : Cor.atencao}`, color: statusVoucher ? Cor.ativo : Cor.atencao, background: "transparent", borderRadius: 9, height: 42 }}>
+        {loading ? <CircularProgress size={18} /> : <span style={{ fontFamily: "Icone", fontSize: 20 }}>{statusVoucher ? "autoplay" : "autopause"}</span>}
+      </button>
+    </div>
+  </LinhaModeloFixoStyled>;
 }
 
-interface BtnDesativerModeloProps {
-  $cor: string;
-}
-
-const BtnDesativerModelo = styled.div<BtnDesativerModeloProps>`
-  width: 90%;
-  height: 50px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  background-color: ${({ $cor }) => $cor}30;
-  border: 1px solid ${({ $cor }) => $cor}50;
-  border-radius: 10px;
-  cursor: pointer;
-  color: ${({ $cor }) => $cor}99;
-  font-size: 28px;
-  transition: ease-in-out all 0.1s;
-
-  &:hover {
-    color: ${({ $cor }) => $cor}CC;
-    background-color: ${({ $cor }) => $cor}40;
-    font-size: 32px;
-    scale: 1.05;
-  }
-
-  &:active {
-    color: ${({ $cor }) => $cor};
-    background-color: ${({ $cor }) => $cor}25;
-    font-size: 30px;
-    scale: 1.02;
-  }
+const BtnNovoRoteiroFixo = styled.button<{ $cor: string; $texto: string }>`
+  display: flex; gap: 5px; padding: 10px 15px; justify-content: center; align-items: center;
+  border-radius: 14px; background-color: ${({ $cor }) => $cor}30;
+  color: ${({ $texto }) => $texto}; cursor: pointer;
+  border: 1px solid ${({ $cor }) => $cor}; transition: all .12s;
+  &:hover { background-color: ${({ $cor }) => $cor}15; transform: scale(1.02); }
+`;
+const LinhaModeloFixoStyled = styled.div<{ $cor: string }>`
+  width: 100%; flex-shrink: 0; background-color: ${({ $cor }) => $cor}10;
+  border-radius: 12px; padding: 5px; border: 1px solid ${({ $cor }) => $cor}30;
+  display: flex; box-sizing: border-box; cursor: pointer; transition: background .12s;
+  &:hover { background-color: ${({ $cor }) => $cor}25; }
 `;

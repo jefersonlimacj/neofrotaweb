@@ -19,6 +19,7 @@ import { ptBR } from "date-fns/locale";
 import { useModeloTurno } from "../../../hooks/useModelosTurnos";
 import { useGerarVouchersEmMassa } from "../../../hooks/useVouchers";
 import { ModalSeletorPassageiro } from "../../../componentes/modalAdicionarPassageiros";
+import ModalListaDeMotoristas from "../../../componentes/modalListaDeMotoristas";
 
 export function GerarVouchersTurno() {
   return BaseTelas({
@@ -1157,64 +1158,12 @@ function DetalhesEntrada({
               >
                 Motorista:
               </p>
-              <div
-                style={{
-                  width: "100%",
-                  border: `1px solid ${Cor.texto2 + 50}`,
-                  padding: 10,
-                  borderRadius: 14,
-                }}
-              >
-                <select
-                  name=""
-                  id=""
-                  style={{
-                    outline: "none",
-                    border: "none",
-                    width: "100%",
-                    backgroundColor: "transparent",
-                    color: Cor.texto1,
-                  }}
-                  value={
-                    motoristaSelecionado
-                      ? JSON.stringify(motoristaSelecionado)
-                      : ""
-                  }
-                  onChange={(e) => {
-                    const valor = e.target.value;
-                    if (valor) {
-                      setMotoristaSelecionado(JSON.parse(valor));
-                    } else {
-                      setMotoristaSelecionado(null);
-                    }
-                  }}
-                >
-                  <option
-                    value={""}
-                    style={{
-                      backgroundColor: Cor.base2,
-                      color: Cor.texto2 + 70,
-                    }}
-                  >
-                    Selecione um Motorista
-                  </option>
-                  {listaMotoristas?.map((m: any) => {
-                    return (
-                      <option
-                        value={JSON.stringify(m)}
-                        key={m?.id}
-                        style={{
-                          backgroundColor: Cor.base2,
-                          padding: 15,
-                          margin: 10,
-                        }}
-                      >
-                        {m?.nome}
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
+              <ModalListaDeMotoristas
+                listaMotoristas={listaMotoristas}
+                motoristaSelecionado={motoristaSelecionado}
+                habilitar={true}
+                setMotorista={setMotoristaSelecionado}
+              />
             </div>
             <div
               style={{ display: "flex", flexDirection: "column", width: "20%" }}
@@ -1644,64 +1593,12 @@ function DetalhesSaida({
               >
                 Motorista:
               </p>
-              <div
-                style={{
-                  width: "100%",
-                  border: `1px solid ${Cor.texto2 + 50}`,
-                  padding: 10,
-                  borderRadius: 14,
-                }}
-              >
-                <select
-                  name=""
-                  id=""
-                  style={{
-                    outline: "none",
-                    border: "none",
-                    width: "100%",
-                    backgroundColor: "transparent",
-                    color: Cor.texto1,
-                  }}
-                  value={
-                    motoristaSelecionado
-                      ? JSON.stringify(motoristaSelecionado)
-                      : ""
-                  }
-                  onChange={(e) => {
-                    const valor = e.target.value;
-                    if (valor) {
-                      setMotoristaSelecionado(JSON.parse(valor));
-                    } else {
-                      setMotoristaSelecionado(null);
-                    }
-                  }}
-                >
-                  <option
-                    value={""}
-                    style={{
-                      backgroundColor: Cor.base2,
-                      color: Cor.texto2 + 70,
-                    }}
-                  >
-                    Selecione um Motorista
-                  </option>
-                  {listaMotoristas?.map((m: any) => {
-                    return (
-                      <option
-                        value={JSON.stringify(m)}
-                        key={m?.id}
-                        style={{
-                          backgroundColor: Cor.base2,
-                          padding: 15,
-                          margin: 10,
-                        }}
-                      >
-                        {m?.nome}
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
+             <ModalListaDeMotoristas
+                listaMotoristas={listaMotoristas}
+                motoristaSelecionado={motoristaSelecionado}
+                habilitar={true}
+                setMotorista={setMotoristaSelecionado}
+              />
             </div>
             <div
               style={{ display: "flex", flexDirection: "column", width: "20%" }}

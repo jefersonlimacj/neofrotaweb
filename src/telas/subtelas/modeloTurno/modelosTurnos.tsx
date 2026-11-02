@@ -3,12 +3,91 @@ import EditPerfil from "../../../componentes/editPerfil";
 import { useTema } from "../../../hooks/temaContext";
 import { useListaClientes } from "../../../hooks/useEmpresaCliente";
 import { useUnidadeCliente } from "../../../hooks/useUnidadesClientes";
-import { useState } from "react";
-import { useMotorista } from "../../../hooks/useMotorista";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import styled from "styled-components";
 import { useNavigate } from "react-router-dom";
 import { useAdminLogado } from "../../../hooks/AdminLogado";
 import { useListaModelosTurnoPrev } from "../../../hooks/useModelosTurnos";
+
+type StatusFiltro = "todos" | "ativos" | "inativos";
+
+type FiltrosTurno = {
+  busca: string;
+  empresa: string;
+  unidade: string;
+  status: StatusFiltro;
+  origem: string;
+  destino: string;
+};
+
+type Entidade = {
+  id?: string | number | null;
+  nome?: string | null;
+};
+
+type ModeloTurno = {
+  id: string | number;
+  nomeModelo?: string | null;
+  ativo?: boolean | null;
+  origem?: string | null;
+  destino?: string | null;
+  empresaCliente?: Entidade | null;
+  unidadeCliente?: Entidade | null;
+};
+
+const FILTROS_INICIAIS: FiltrosTurno = {
+  busca: "",
+  empresa: "",
+  unidade: "",
+  status: "todos",
+  origem: "",
+  destino: "",
+};
+
+const STORAGE_KEY_TURNOS = "neofrota_filtros_modelos_turnos";
+
+// Ignora diferenças de acentuação, caixa e espaços extras.
+const normalizar = (valor: unknown): string =>
+  String(valor ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+
+const contem = (valor: unknown, termo: string): boolean =>
+  normalizar(valor).includes(normalizar(termo));
+
+const mesmoId = (valor: unknown, filtro: string): boolean =>
+  String(valor ?? "") === filtro;
+
+/** Os critérios ativos são combinados com AND; cada campo vazio é ignorado. */
+function correspondeAosFiltros(
+  modelo: ModeloTurno,
+  filtros: FiltrosTurno,
+): boolean {
+  if (
+    filtros.busca &&
+    !contem(modelo.id, filtros.busca) &&
+    !contem(modelo.nomeModelo, filtros.busca)
+  ) {
+    return false;
+  }
+
+  if (filtros.empresa && !mesmoId(modelo.empresaCliente?.id, filtros.empresa)) {
+    return false;
+  }
+
+  if (filtros.unidade && !mesmoId(modelo.unidadeCliente?.id, filtros.unidade)) {
+    return false;
+  }
+
+  if (filtros.status === "ativos" && modelo.ativo !== true) return false;
+  if (filtros.status === "inativos" && modelo.ativo !== false) return false;
+  if (filtros.origem && !contem(modelo.origem, filtros.origem)) return false;
+  if (filtros.destino && !contem(modelo.destino, filtros.destino)) return false;
+
+  return true;
+}
 
 export function ModelosTurnos() {
   return BaseTelas({
@@ -23,728 +102,558 @@ export function ModelosTurnos() {
 
 function ModeloTurnosConteudo() {
   const { Cor } = useTema();
+  const operadoraId = useAdminLogado()?.operadora?.id;
+  const { listaModelosTurno } = useListaModelosTurnoPrev({ operadoraId });
 
-  const operadoraId = useAdminLogado()?.operadora.id;
+  const [filtros, setFiltros] = useState<FiltrosTurno>(() => {
+    const salvo = sessionStorage.getItem(STORAGE_KEY_TURNOS);
 
-  const [empresaCliente, setEmpresaCliente] = useState<any>();
-  const [unidadeEmpresaCliente, setUnidadeEmpresaCliente] = useState<any>();
-  const [motorista, setMotorista] = useState<any>();
+    if (salvo) {
+      try {
+        const filtrosSalvos = JSON.parse(salvo);
 
-  const { listaModelosTurno } = useListaModelosTurnoPrev({
-    operadoraId,
+        return {
+          ...FILTROS_INICIAIS,
+          ...filtrosSalvos,
+        };
+      } catch (error) {
+        console.error("Erro ao recuperar filtros de Modelos de Turnos:", error);
+      }
+    }
+
+    return { ...FILTROS_INICIAIS };
   });
 
-  return (
-    <>
-      <div
-        style={{
-          width: "100%",
-          height: "100vh",
-          display: "flex",
-          padding: "25px 15px 0 15px",
-          flexDirection: "column",
-          justifyContent: "flex-start",
-          alignItems: "center",
-          gap: 10,
-        }}
-      >
-        <div
-          style={{
-            width: "100%",
-            display: "flex",
-            flexDirection: "row",
-            justifyContent: "flex-start",
-            alignItems: "center",
-            gap: 10,
-          }}
-        >
-          <h3 style={{ color: Cor.textoTurno, fontSize: "20px" }}>
-            Roteiros Turnos
-          </h3>
-          <div
-            style={{
-              width: "75%",
-              height: 1,
-              backgroundColor: Cor.primaria,
-            }}
-          />
-        </div>
-        <Filtros
-          empresaCliente={empresaCliente}
-          setEmpresaCliente={setEmpresaCliente}
-          unidadeEmpresaCliente={unidadeEmpresaCliente}
-          setUnidadeEmpresaCliente={setUnidadeEmpresaCliente}
-          motorista={motorista}
-          setMotorista={setMotorista}
-        />
-
-        <Cabecalho />
-        <div
-          style={{
-            width: "100%",
-            height: "100%",
-            paddingTop: 10,
-            display: "flex",
-            flexDirection: "column",
-            gap: 5,
-            paddingBottom: 15,
-            overflowY: "auto",
-            borderTop: `1px solid ${Cor.turno}`,
-            overflow: "auto",
-            scrollbarColor: `${Cor.secundaria} ${Cor.base + "00"}`,
-          }}
-        >
-          {listaModelosTurno.map((mv: any) => {
-            return <LinhaModeloTurno key={mv.id} mv={mv} />;
-          })}
-        </div>
-      </div>
-    </>
-  );
-}
-
-interface BtnNovoRoteiroTurnoProps {
-  $cor: string;
-  $texto: string;
-}
-
-const BtnNovoRoteiroTurno = styled.div<BtnNovoRoteiroTurnoProps>`
-  display: flex;
-  flex-direction: row;
-  gap: 5px;
-  padding: 0 15px;
-  justify-content: center;
-  align-items: center;
-  border-radius: 14px;
-  background-color: ${({ $cor }) => $cor}30;
-  color: ${({ $texto }) => $texto}DD;
-  cursor: pointer;
-  border: 1px solid ${({ $cor }) => $cor};
-  transition: ease-in-out all 0.1s;
-  user-select: none;
-
-  &:hover {
-    background-color: ${({ $cor }) => $cor}15;
-    color: ${({ $texto }) => $texto};
-    scale: 1.03;
+  function alterarFiltro<K extends keyof FiltrosTurno>(
+    campo: K,
+    valor: FiltrosTurno[K],
+  ) {
+    setFiltros((anterior) => ({
+      ...anterior,
+      [campo]: valor,
+      ...(campo === "empresa" ? { unidade: "" } : {}),
+    }));
   }
 
-  &:active {
-    background-color: ${({ $cor }) => $cor}35;
-    color: ${({ $texto }) => $texto}90;
-  }
-`;
+  useEffect(() => {
+    sessionStorage.setItem(STORAGE_KEY_TURNOS, JSON.stringify(filtros));
+  }, [filtros]);
 
-function Filtros({
-  empresaCliente,
-  setEmpresaCliente,
-  unidadeEmpresaCliente,
-  setUnidadeEmpresaCliente,
-  motorista,
-  setMotorista,
-}: {
-  empresaCliente: any;
-  setEmpresaCliente: any;
-  unidadeEmpresaCliente: any;
-  setUnidadeEmpresaCliente: any;
-  motorista: any;
-  setMotorista: any;
-}) {
-  const { Cor } = useTema();
+  const limparFiltros = () => {
+    setFiltros({ ...FILTROS_INICIAIS });
+    sessionStorage.removeItem(STORAGE_KEY_TURNOS);
+  };
 
-  const operId = useAdminLogado()?.operadora.id;
-
-  const { listaMotoristas } = useMotorista(operId);
-  const { listaClientes } = useListaClientes(operId || "0");
-  const { listaUnidades, loading } = useUnidadeCliente(empresaCliente || "0");
-
-  const navigate = useNavigate();
-
-  return (
-    <div
-      style={{
-        width: "100%",
-        marginTop: 10,
-        padding: 15,
-        backgroundColor: Cor.base2,
-        borderRadius: 22,
-        boxShadow: Cor.sombra,
-        opacity: loading ? 0.6 : 1,
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "row",
-          gap: 2,
-          justifyContent: "space-between",
-        }}
-      >
-        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-          <p
-            style={{
-              fontSize: 14,
-              color: Cor.primariaTxt,
-              fontWeight: "bold",
-            }}
-          >
-            Consulta Roteiros Turnos
-          </p>
-          <p style={{ fontSize: 12, color: Cor.texto2, marginBottom: 5 }}>
-            Gerencie e acompanhe os modelos cadastrados filtrando por dados
-            específicos.
-          </p>
-        </div>
-        <BtnNovoRoteiroTurno
-          $cor={Cor.turno}
-          $texto={Cor.textoTurno}
-          onClick={() => navigate("/novomodeloturno")}
-        >
-          <p
-            style={{
-              fontFamily: "Icone",
-              fontSize: 20,
-            }}
-          >
-            history
-          </p>
-          <p style={{ fontWeight: 500 }}>Novo Roteiro Turno</p>
-        </BtnNovoRoteiroTurno>
-      </div>
-
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "row",
-          width: "100%",
-          justifyContent: "space-between",
-          alignItems: "center",
-        }}
-      >
-        <div style={{ display: "flex", flexDirection: "column", width: "25%" }}>
-          <p
-            style={{
-              fontSize: 14,
-              color: Cor.textoTurno + "BB",
-              fontWeight: "bold",
-              margin: 5,
-            }}
-          >
-            Cód. Roteiro:
-          </p>
-          <div
-            style={{
-              width: "100%",
-              border: `1px solid ${Cor.texto2 + 50}`,
-              padding: 10,
-              borderRadius: 14,
-            }}
-          >
-            <input
-              placeholder="Digite aqui..."
-              style={{
-                width: "100%",
-                outline: "none",
-                border: "none",
-                backgroundColor: "transparent",
-                color: Cor.texto1,
-              }}
-            />
-          </div>
-        </div>
-        <div style={{ display: "flex", flexDirection: "column", width: "20%" }}>
-          <p
-            style={{
-              fontSize: 14,
-              color: Cor.textoTurno + "BB",
-              fontWeight: "bold",
-              margin: 5,
-            }}
-          >
-            Cliente:
-          </p>
-          <div
-            style={{
-              width: "100%",
-              border: `1px solid ${Cor.texto2 + 50}`,
-              padding: 10,
-              borderRadius: 14,
-            }}
-          >
-            <select
-              name=""
-              id=""
-              style={{
-                outline: "none",
-                border: "none",
-                width: "100%",
-                backgroundColor: "transparent",
-                color: Cor.texto1,
-              }}
-              onChange={(e) => setEmpresaCliente(e.target.value)}
-              value={empresaCliente}
-            >
-              <option
-                value={""}
-                style={{ backgroundColor: Cor.base2, color: Cor.texto2 + 70 }}
-              >
-                Selecione uma Empresa
-              </option>
-              {listaClientes?.map((cliente: any) => {
-                return (
-                  <option
-                    value={cliente.id}
-                    key={cliente?.id}
-                    style={{
-                      backgroundColor: Cor.base2,
-                      padding: 15,
-                      margin: 10,
-                    }}
-                  >
-                    {cliente?.nome}
-                  </option>
-                );
-              })}
-            </select>
-          </div>
-        </div>
-        <div style={{ display: "flex", flexDirection: "column", width: "25%" }}>
-          <p
-            style={{
-              fontSize: 14,
-              color: Cor.textoTurno + "BB",
-              fontWeight: "bold",
-              margin: 5,
-            }}
-          >
-            Unidade:
-          </p>
-          <div
-            style={{
-              width: "100%",
-              border: `1px solid ${Cor.texto2 + 50}`,
-              padding: 10,
-              borderRadius: 14,
-            }}
-          >
-            <select
-              name=""
-              id=""
-              style={{
-                outline: "none",
-                border: "none",
-                width: "100%",
-                backgroundColor: "transparent",
-                color: Cor.texto1,
-              }}
-              onChange={(e) => setMotorista(e.target.value)}
-              value={motorista}
-              disabled={loading}
-            >
-              <option
-                value={""}
-                style={{ backgroundColor: Cor.base2, color: Cor.texto2 + 70 }}
-              >
-                Selecione um motorista
-              </option>
-              {listaUnidades?.map((Unidade: any) => {
-                return (
-                  <option
-                    value={Unidade?.id}
-                    key={Unidade?.id}
-                    style={{
-                      backgroundColor: Cor.base2,
-                      padding: 15,
-                      margin: 10,
-                    }}
-                  >
-                    {Unidade?.nome}
-                  </option>
-                );
-              })}
-            </select>
-          </div>
-        </div>
-        <div style={{ display: "flex", flexDirection: "column", width: "25%" }}>
-          <p
-            style={{
-              fontSize: 14,
-              color: Cor.textoTurno + "BB",
-              fontWeight: "bold",
-              margin: 5,
-            }}
-          >
-            Motorista:
-          </p>
-          <div
-            style={{
-              width: "100%",
-              border: `1px solid ${Cor.texto2 + 50}`,
-              padding: 10,
-              borderRadius: 14,
-            }}
-          >
-            <select
-              name=""
-              id=""
-              style={{
-                outline: "none",
-                border: "none",
-                width: "100%",
-                backgroundColor: "transparent",
-                color: Cor.texto1,
-              }}
-              onChange={(e) => setUnidadeEmpresaCliente(e.target.value)}
-              value={unidadeEmpresaCliente}
-              disabled={loading}
-            >
-              <option
-                value={""}
-                style={{ backgroundColor: Cor.base2, color: Cor.texto2 + 70 }}
-              >
-                Selecione uma Unidade
-              </option>
-              {listaMotoristas?.map((m: any) => {
-                return (
-                  <option
-                    value={m?.id}
-                    key={m?.id}
-                    style={{
-                      backgroundColor: Cor.base2,
-                      padding: 15,
-                      margin: 10,
-                    }}
-                  >
-                    {m?.nome}
-                  </option>
-                );
-              })}
-            </select>
-          </div>
-        </div>
-      </div>
-    </div>
+  const modelos = useMemo<ModeloTurno[]>(
+    () => (Array.isArray(listaModelosTurno) ? listaModelosTurno : []),
+    [listaModelosTurno],
   );
-}
 
-function Cabecalho() {
-  const { Cor } = useTema();
+  const modelosFiltrados = useMemo(
+    () => modelos.filter((modelo) => correspondeAosFiltros(modelo, filtros)),
+    [modelos, filtros],
+  );
+
   return (
     <div
       style={{
         width: "100%",
         display: "flex",
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-        paddingLeft: 5,
-        paddingRight: 20,
-        backgroundColor: Cor.turno,
-        marginBottom: -8,
+        padding: "25px 15px 15px",
+        flexDirection: "column",
+        gap: 10,
       }}
     >
-      <p
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <h3
+          style={{ color: Cor.textoTurno, fontSize: 20, whiteSpace: "nowrap" }}
+        >
+          Roteiros Turnos
+        </h3>
+        <div style={{ flex: 1, height: 1, backgroundColor: Cor.primaria }} />
+      </div>
+
+      <Filtros
+        filtros={filtros}
+        alterarFiltro={alterarFiltro}
+        limparFiltros={limparFiltros}
+        quantidade={modelosFiltrados.length}
+        total={modelos.length}
+      />
+
+      <div
         style={{
-          width: "20%",
-          color: Cor.base2,
-          fontSize: 14,
-          fontWeight: 400,
+          height: "100vh",
+          overflowX: "auto",
           display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          padding: 5,
+          flexDirection: "column",
         }}
       >
-        Código do Roteiro
-      </p>
-      <p
-        style={{
-          width: "20%",
-          color: Cor.base2,
-          fontSize: 14,
-          fontWeight: 400,
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          padding: 5,
-          textAlign: "center",
-          height: 15,
-          borderLeft: `1px solid ${Cor.base2}`,
-        }}
-      >
-        Rota
-      </p>
-      <p
-        style={{
-          width: "5%",
-          color: Cor.base2,
-          fontSize: 14,
-          fontWeight: 400,
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          padding: 5,
-          height: 15,
-          borderLeft: `1px solid ${Cor.base2}`,
-        }}
-      >
-        Tipo
-      </p>
-      <p
-        style={{
-          width: "10%",
-          color: Cor.base2,
-          fontSize: 14,
-          fontWeight: 400,
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          padding: 5,
-          height: 15,
-          borderLeft: `1px solid ${Cor.base2}`,
-        }}
-      >
-        Cliente
-      </p>
-      <p
-        style={{
-          width: "15%",
-          color: Cor.base2,
-          fontSize: 14,
-          fontWeight: 400,
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          padding: 5,
-          height: 15,
-          borderLeft: `1px solid ${Cor.base2}`,
-        }}
-      >
-        Unidade
-      </p>
-      <p
-        style={{
-          width: "25%",
-          color: Cor.base2,
-          fontSize: 14,
-          fontWeight: 400,
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          padding: 5,
-          height: 15,
-          borderLeft: `1px solid ${Cor.base2}`,
-        }}
-      >
-        Motoristas
-      </p>
-      <p
-        style={{
-          width: "5%",
-          color: Cor.base2,
-          fontSize: 14,
-          fontWeight: 400,
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          padding: 5,
-          height: 15,
-          borderLeft: `1px solid ${Cor.base2}`,
-        }}
-      >
-        Ação
-      </p>
+        <div style={{ minWidth: 950 }}>
+          <Cabecalho />
+        </div>
+        <div
+          style={{
+            flex: 1,
+            overflowY: "auto",
+            display: "flex",
+            flexDirection: "column",
+            gap: 6,
+            paddingTop: 10,
+            paddingBottom: 10,
+            scrollbarColor: `${Cor.secundaria} transparent`,
+          }}
+        >
+          {modelosFiltrados.length > 0 ? (
+            modelosFiltrados.map((mv) => (
+              <LinhaModeloTurno key={String(mv.id)} mv={mv} />
+            ))
+          ) : (
+            <div
+              style={{ textAlign: "center", color: Cor.texto2, padding: 28 }}
+            >
+              {modelos.length === 0
+                ? "Nenhum roteiro de turno cadastrado."
+                : "Nenhum roteiro encontrado com os filtros selecionados."}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
 
-interface LinhaModeloFixoProps {
-  $cor: string;
-}
+type FiltrosProps = {
+  filtros: FiltrosTurno;
+  alterarFiltro: <K extends keyof FiltrosTurno>(
+    campo: K,
+    valor: FiltrosTurno[K],
+  ) => void;
+  limparFiltros: () => void;
+  quantidade: number;
+  total: number;
+};
 
-const LinhaModeloFixoStyled = styled.div<LinhaModeloFixoProps>`
-  width: 100%;
-  background-color: ${({ $cor }) => $cor}10;
-  border-radius: 14px;
-  padding: 5px;
-  border: 1px solid ${({ $cor }) => $cor}30;
-  display: flex;
-  flex-direction: row;
-  justify-content: space-between;
-  font-size: 14px;
-  transition: ease-in-out all 0.1s;
-  cursor: pointer;
-
-  &:hover {
-    background-color: ${({ $cor }) => $cor}35;
-  }
-
-  &:active {
-    scale: 0.99;
-  }
-`;
-
-function LinhaModeloTurno({ mv }: { mv: any }) {
+function Filtros({
+  filtros,
+  alterarFiltro,
+  limparFiltros,
+  quantidade,
+  total,
+}: FiltrosProps) {
+  const { Cor } = useTema();
+  const operadoraId = useAdminLogado()?.operadora?.id;
+  const { listaClientes } = useListaClientes(String(operadoraId ?? "0"));
+  const { listaUnidades, loading } = useUnidadeCliente(filtros.empresa || "0");
   const navigate = useNavigate();
 
-  const { Cor } = useTema();
+  const estiloCampo: CSSProperties = {
+    width: "100%",
+    height: 40,
+    boxSizing: "border-box",
+    outline: "none",
+    border: `1px solid ${Cor.texto2}50`,
+    borderRadius: 11,
+    backgroundColor: Cor.base2,
+    color: Cor.texto1,
+    padding: "0 11px",
+    fontSize: 13,
+  };
+
+  const estiloLabel: CSSProperties = {
+    display: "flex",
+    flexDirection: "column",
+    gap: 5,
+    minWidth: 0,
+    color: Cor.textoTurno,
+    fontSize: 13,
+    fontWeight: 600,
+  };
+
+  const estiloOpcao: CSSProperties = {
+    backgroundColor: Cor.base2,
+    color: Cor.texto1,
+  };
 
   return (
-    <LinhaModeloFixoStyled
-      $cor={Cor.texto2}
-      onClick={() => navigate(`/editarturno/${btoa(mv.id)}`)}
+    <div
+      style={{
+        width: "100%",
+        boxSizing: "border-box",
+        marginTop: 10,
+        padding: 16,
+        backgroundColor: Cor.base2,
+        borderRadius: 18,
+        boxShadow: Cor.sombra,
+      }}
     >
       <div
         style={{
-          width: "20%",
-          height: 40,
           display: "flex",
-          justifyContent: "center",
+          flexWrap: "wrap",
+          justifyContent: "space-between",
           alignItems: "center",
-          border: `1px solid ${Cor.turno}AA`,
-          backgroundColor: Cor.turno + 10,
-          borderRadius: 8,
-          padding: 5,
-          overflow: "hidden",
+          gap: 12,
+          marginBottom: 14,
         }}
       >
-        <h5
-          style={{
-            color: Cor.textoTurno,
-            textAlign: "center",
-            fontSize: 14,
-          }}
+        <div>
+          <p
+            style={{ fontSize: 14, color: Cor.primariaTxt, fontWeight: "bold" }}
+          >
+            Consulta Roteiros Turnos
+          </p>
+          <p style={{ fontSize: 12, color: Cor.texto2, marginTop: 4 }}>
+            Pesquise por modelo, cliente, unidade, status e trajeto.
+          </p>
+        </div>
+        <BtnNovoRoteiroTurno
+          type="button"
+          $cor={Cor.turno}
+          $texto={Cor.textoTurno}
+          onClick={() => navigate("/novomodeloturno")}
         >
-          {mv?.nomeModelo || "..."}
-        </h5>
-      </div>
-      <div
-        style={{
-          width: "30%",
-          display: "flex",
-          flexDirection: "row",
-          justifyContent: "center",
-          alignItems: "center",
-          padding: 10,
-          gap: 10,
-        }}
-      >
-        <p style={{ color: Cor.textoTurno }}>
-          Origem: <strong>{mv?.origem}</strong>
-        </p>
-        <div
-          style={{
-            width: 1,
-            height: "80%",
-            backgroundColor: Cor.textoTurno,
-          }}
-        />
-        <p style={{ color: Cor.textoTurno }}>
-          Destino: <strong>{mv?.destino}</strong>
-        </p>
-      </div>
-      <div
-        style={{
-          width: "15%",
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          overflow: "hidden",
-          padding: 5,
-        }}
-      >
-        <p
-          style={{
-            color: Cor.textoTurno,
-            textAlign: "center",
-          }}
-        >
-          {mv.empresaCliente.nome}
-        </p>
-      </div>
-      <div
-        style={{
-          width: "15%",
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          overflow: "hidden",
-          padding: 5,
-        }}
-      >
-        <p
-          style={{
-            color: Cor.textoTurno,
-            textAlign: "center",
-          }}
-        >
-          {mv.unidadeCliente.nome}
-        </p>
+          <span style={{ fontFamily: "Icone", fontSize: 20 }}>history</span>
+          Novo Roteiro Turno
+        </BtnNovoRoteiroTurno>
       </div>
 
       <div
         style={{
-          width: "20%",
-          display: "flex",
-          gap: 5,
-          justifyContent: "flex-end",
-          alignItems: "center",
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+          gap: 12,
         }}
       >
-        <BtnEditarModelo
-          $cor={Cor.primaria}
-          onClick={(e) => {
-            e.stopPropagation();
-            navigate(`/editarturno/${btoa(mv.id)}`);
-          }}
-        >
-          <p style={{ fontFamily: "Icone", userSelect: "none" }}>edit</p>
-        </BtnEditarModelo>
-        <BtnEditarModelo
-          $cor={Cor.textoTurno}
-          onClick={(e) => {
-            e.stopPropagation();
-            navigate(`/gerarcouchersturno/${btoa(mv.id)}`);
-          }}
-        >
-          <p style={{ fontFamily: "Icone", userSelect: "none" }}>
-            arrow_upload_ready
-          </p>
-        </BtnEditarModelo>
+        <label style={estiloLabel}>
+          Código ou nome do roteiro
+          <input
+            style={estiloCampo}
+            value={filtros.busca}
+            placeholder="Ex.: 8 ou Turma C"
+            onChange={(e) => alterarFiltro("busca", e.target.value)}
+          />
+        </label>
+
+        <label style={estiloLabel}>
+          Cliente
+          <select
+            style={estiloCampo}
+            value={filtros.empresa}
+            onChange={(e) => alterarFiltro("empresa", e.target.value)}
+          >
+            <option style={estiloOpcao} value="">
+              Todos os clientes
+            </option>
+            {(Array.isArray(listaClientes) ? listaClientes : []).map(
+              (cliente: Entidade) => (
+                <option
+                  style={estiloOpcao}
+                  key={String(cliente.id)}
+                  value={String(cliente.id)}
+                >
+                  {cliente.nome ?? "Sem nome"}
+                </option>
+              ),
+            )}
+          </select>
+        </label>
+
+        <label style={estiloLabel}>
+          Unidade
+          <select
+            style={estiloCampo}
+            value={filtros.unidade}
+            disabled={!filtros.empresa || loading}
+            onChange={(e) => alterarFiltro("unidade", e.target.value)}
+          >
+            <option style={estiloOpcao} value="">
+              {loading && filtros.empresa
+                ? "Carregando unidades..."
+                : "Todas as unidades"}
+            </option>
+            {(Array.isArray(listaUnidades) ? listaUnidades : []).map(
+              (unidade: Entidade) => (
+                <option
+                  style={estiloOpcao}
+                  key={String(unidade.id)}
+                  value={String(unidade.id)}
+                >
+                  {unidade.nome ?? "Sem nome"}
+                </option>
+              ),
+            )}
+          </select>
+        </label>
+
+        <label style={estiloLabel}>
+          Status
+          <select
+            style={estiloCampo}
+            value={filtros.status}
+            onChange={(e) =>
+              alterarFiltro("status", e.target.value as StatusFiltro)
+            }
+          >
+            <option style={estiloOpcao} value="todos">
+              Todos
+            </option>
+            <option style={estiloOpcao} value="ativos">
+              Ativos
+            </option>
+            <option style={estiloOpcao} value="inativos">
+              Inativos
+            </option>
+          </select>
+        </label>
+
+        <label style={estiloLabel}>
+          Origem
+          <input
+            style={estiloCampo}
+            value={filtros.origem}
+            placeholder="Ex.: Salvador"
+            onChange={(e) => alterarFiltro("origem", e.target.value)}
+          />
+        </label>
+
+        <label style={estiloLabel}>
+          Destino
+          <input
+            style={estiloCampo}
+            value={filtros.destino}
+            placeholder="Ex.: Fáb"
+            onChange={(e) => alterarFiltro("destino", e.target.value)}
+          />
+        </label>
       </div>
-    </LinhaModeloFixoStyled>
+
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: 10,
+          marginTop: 14,
+        }}
+      >
+        <span style={{ color: Cor.texto2, fontSize: 12 }}>
+          {quantidade} de {total} roteiros encontrados
+        </span>
+        <button
+          type="button"
+          onClick={limparFiltros}
+          style={{
+            ...estiloCampo,
+            width: "auto",
+            padding: "0 16px",
+            cursor: "pointer",
+            fontWeight: 600,
+          }}
+        >
+          Limpar filtros
+        </button>
+      </div>
+    </div>
   );
 }
 
-interface BtnDesativerModeloProps {
-  $cor: string;
+const COLUNAS = [
+  { titulo: "Código / Nome do Roteiro", largura: "20%" },
+  { titulo: "Rota", largura: "30%" },
+  { titulo: "Cliente", largura: "15%" },
+  { titulo: "Unidade", largura: "15%" },
+  { titulo: "Ações", largura: "20%" },
+];
+
+function Cabecalho() {
+  const { Cor } = useTema();
+
+  return (
+    <div
+      style={{
+        display: "flex",
+        width: "100%",
+        boxSizing: "border-box",
+        backgroundColor: Cor.turno,
+        borderRadius: 5,
+        padding: "8px 5px",
+      }}
+    >
+      {COLUNAS.map((coluna) => (
+        <div
+          key={coluna.titulo}
+          style={{
+            width: coluna.largura,
+            boxSizing: "border-box",
+            textAlign: "center",
+            color: Cor.base2,
+            fontSize: 13,
+            borderLeft: `1px solid ${Cor.base2}40`,
+          }}
+        >
+          {coluna.titulo}
+        </div>
+      ))}
+    </div>
+  );
 }
 
-const BtnEditarModelo = styled.div<BtnDesativerModeloProps>`
-  width: 40px;
-  height: 40px;
+function LinhaModeloTurno({ mv }: { mv: ModeloTurno }) {
+  const navigate = useNavigate();
+  const { Cor } = useTema();
+  const ativo = mv.ativo === true;
+  const textoLinha = ativo ? Cor.textoTurno : Cor.atencao;
+  const modeloIdCodificado = btoa(String(mv.id));
+
+  const estiloCelula: CSSProperties = {
+    boxSizing: "border-box",
+    minHeight: 62,
+    padding: "7px 10px",
+    display: "flex",
+    flexDirection: "column",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 4,
+    color: textoLinha,
+    textAlign: "center",
+    fontSize: 13,
+    overflowWrap: "anywhere",
+  };
+
+  return (
+    <LinhaModeloTurnoStyled
+      $cor={ativo ? Cor.texto2 : Cor.atencao}
+      onClick={() => navigate(`/editarturno/${modeloIdCodificado}`)}
+    >
+      <div style={{ ...estiloCelula, width: "20%", fontWeight: 700 }}>
+        <div
+          style={{
+            width: "100%",
+            padding: 7,
+            borderRadius: 8,
+            border: `1px solid ${Cor.turno}60`,
+            backgroundColor: `${Cor.turno}10`,
+            boxSizing: "border-box",
+          }}
+        >
+          {mv.nomeModelo?.trim() || `Roteiro #${mv.id}`}
+        </div>
+        <small style={{ fontSize: 11, fontWeight: 400, color: textoLinha }}>
+          #{mv.id} · {ativo ? "Ativo" : "Inativo"}
+        </small>
+      </div>
+
+      <div
+        style={{
+          ...estiloCelula,
+          width: "30%",
+          alignItems: "flex-start",
+          textAlign: "left",
+        }}
+      >
+        <span>
+          Origem: <strong>{mv.origem?.trim() || "-"}</strong>
+        </span>
+        <span>
+          Destino: <strong>{mv.destino?.trim() || "-"}</strong>
+        </span>
+      </div>
+
+      <div style={{ ...estiloCelula, width: "15%" }}>
+        {mv.empresaCliente?.nome || "-"}
+      </div>
+
+      <div style={{ ...estiloCelula, width: "15%" }}>
+        {mv.unidadeCliente?.nome || "-"}
+      </div>
+
+      <div
+        style={{ ...estiloCelula, width: "20%", flexDirection: "row", gap: 8 }}
+      >
+        <BtnAcaoTurno
+          type="button"
+          $cor={Cor.primaria}
+          title="Editar roteiro"
+          aria-label={`Editar roteiro ${mv.nomeModelo ?? mv.id}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            navigate(`/editarturno/${modeloIdCodificado}`);
+          }}
+        >
+          <span style={{ fontFamily: "Icone" }}>edit</span>
+        </BtnAcaoTurno>
+
+        <BtnAcaoTurno
+          type="button"
+          $cor={Cor.textoTurno}
+          title="Gerar vouchers do turno"
+          aria-label={`Gerar vouchers do roteiro ${mv.nomeModelo ?? mv.id}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            navigate(`/gerarcouchersturno/${modeloIdCodificado}`);
+          }}
+        >
+          <span style={{ fontFamily: "Icone" }}>arrow_upload_ready</span>
+        </BtnAcaoTurno>
+      </div>
+    </LinhaModeloTurnoStyled>
+  );
+}
+
+const BtnNovoRoteiroTurno = styled.button<{ $cor: string; $texto: string }>`
   display: flex;
-  justify-content: center;
   align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 15px;
+  border-radius: 14px;
+  border: 1px solid ${({ $cor }) => $cor};
+  color: ${({ $texto }) => $texto};
   background-color: ${({ $cor }) => $cor}30;
-  border: 1px solid ${({ $cor }) => $cor}50;
-  border-radius: 10px;
   cursor: pointer;
-  color: ${({ $cor }) => $cor}99;
-  font-size: 28px;
-  transition: ease-in-out all 0.1s;
-
+  transition: all 0.12s ease-in-out;
   &:hover {
-    color: ${({ $cor }) => $cor}CC;
-    background-color: ${({ $cor }) => $cor}40;
-    font-size: 32px;
-    scale: 1.05;
+    background-color: ${({ $cor }) => $cor}15;
+    transform: scale(1.02);
   }
+`;
 
-  &:active {
-    color: ${({ $cor }) => $cor};
+const LinhaModeloTurnoStyled = styled.div<{ $cor: string }>`
+  display: flex;
+  width: 100%;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  padding: 5px;
+  border-radius: 12px;
+  border: 1px solid ${({ $cor }) => $cor}30;
+  background-color: ${({ $cor }) => $cor}10;
+  cursor: pointer;
+  transition: background-color 0.12s ease-in-out;
+  &:hover {
     background-color: ${({ $cor }) => $cor}25;
-    font-size: 30px;
-    scale: 1.02;
+  }
+  &:active {
+    transform: scale(0.995);
+  }
+`;
+
+const BtnAcaoTurno = styled.button<{ $cor: string }>`
+  width: 42px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1px solid ${({ $cor }) => $cor}50;
+  background-color: ${({ $cor }) => $cor}30;
+  color: ${({ $cor }) => $cor};
+  font-size: 24px;
+  cursor: pointer;
+  transition: all 0.12s ease-in-out;
+  &:hover {
+    background-color: ${({ $cor }) => $cor}40;
+    transform: scale(1.05);
   }
 `;

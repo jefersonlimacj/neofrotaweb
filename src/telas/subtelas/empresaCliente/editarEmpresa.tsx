@@ -28,6 +28,8 @@ function EditarEmpresaConteudo() {
 
   const { empresaCliente } = useEmpresaCliente(String(clienteId));
 
+  console.log(empresaCliente)
+
   const [nome, setNome] = useState(empresaCliente?.nome);
   const [cnpj, setCnpj] = useState(empresaCliente?.cnpj);
   const [razaoSocial, setRazaoSocial] = useState(empresaCliente?.rSocial);
@@ -115,7 +117,7 @@ function EditarEmpresaConteudo() {
 
       setStatus("Enviando dados para o servidor...");
 
-      await editarEmpresa("1", {
+      await editarEmpresa(empresaCliente.id, {
         nome,
         rSocial: razaoSocial,
         cnpj,

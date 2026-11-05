@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import BaseTelas from "../componentes/baseTelas";
 import EditPerfil from "../componentes/editPerfil";
 import { useTema } from "../hooks/temaContext";
@@ -210,17 +210,25 @@ function RelatorioConteudo() {
   );
 
   // Identifica se existe uma pesquisa por ID
-  const temBuscaPorId = idsParaBusca.some((id) => String(id).trim() !== "");
+  const temBuscaPorId = useMemo(() => {
+    return idsParaBusca.some((id) => String(id).trim() !== "");
+  }, [idsParaBusca]);
 
   // IDs atualmente pesquisados
-  const idsPesquisados = new Set(idsParaBusca.map((id) => String(id).trim()));
+  const idsPesquisados = useMemo(() => {
+    return new Set(idsParaBusca.map((id) => String(id).trim()));
+  }, [idsParaBusca]);
 
   // Define quais vouchers serão exibidos
-  const listaRelatorio = temBuscaPorId
-    ? (listaVouchersIds ?? []).filter((voucher: any) =>
+  const listaRelatorio = useMemo(() => {
+    if (temBuscaPorId) {
+      return (listaVouchersIds ?? []).filter((voucher: any) =>
         idsPesquisados.has(String(voucher.id)),
-      )
-    : (listaPrincipal ?? []);
+      );
+    }
+
+    return listaPrincipal ?? [];
+  }, [temBuscaPorId, listaVouchersIds, idsPesquisados, listaPrincipal]);
 
   const [buscarDadosExportacao, { loading: CarregandoExportacao }] =
     useLazyQuery(GET_VOUCHERS_EXPORTACAO, {
@@ -309,6 +317,8 @@ function RelatorioConteudo() {
       variables: { filtro },
     });
 
+    console.log("Dados exportação:", data?.vouchersFiltrados);
+
     return (data?.vouchersFiltrados ?? []) as VoucherExportacao[];
   };
 
@@ -354,7 +364,9 @@ function RelatorioConteudo() {
             : "-",
         Rota:
           voucher.natureza === "Extra"
-            ? `Rota ID: ${voucher.rota.id} - ${voucher.rota.origem} X ${voucher.rota.destino}`
+            ? voucher.rota
+              ? `Rota ID: ${voucher.rota.id} - ${voucher.rota.origem} X ${voucher.rota.destino}`
+              : `Rota não vinculada - ${voucher.origem || "-"} X ${voucher.destino || "-"}`
             : "-",
         Solicitante:
           voucher.natureza === "Extra" ? voucher.solicitante?.nome || "-" : "-",
@@ -489,7 +501,6 @@ function RelatorioConteudo() {
             f: `${totalCobranca}/${totalConsideradosNoRateio}`,
             t: "n",
           };
-
           // Calcula a porcentagem igualitária
           porcentagemRateio = parseFloat(
             (100 / totalConsideradosNoRateio).toFixed(2),
@@ -4295,7 +4306,7 @@ const ExportarContainer = styled.div`
   position: relative;
   width: 45%;
   flex-shrink: 0;
-  z-index: 20;
+  z-index: 1;
 `;
 
 // Botão principal

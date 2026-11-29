@@ -281,7 +281,7 @@ function DadosGerais({
     setDestino(
       tipo === "Entrada"
         ? rotaSelecionada?.destino || ""
-        : rotaSelecionada?.origem || "",
+        : rotaSelecionada?.origem || "", 
     );
   }, [rota]);
 
@@ -1542,8 +1542,6 @@ function LinhaPassageiro({
       prev.filter((p) => p !== passageiro)
     );
   };
-
-  console.log(passageiro);
 
   return (
     <>

@@ -33,6 +33,7 @@ const GET_LIST_MODELO_PREV = gql`
       id
       nomeModelo
       ativo
+      observacao
       empresaCliente {
         id
         nome
@@ -68,6 +69,7 @@ const GET_MODELO_TURNO = gql`
       id
       nomeModelo
       ativo
+      observacao
       origem
       destino
       valorViagem

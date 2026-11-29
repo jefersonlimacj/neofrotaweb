@@ -13,6 +13,7 @@ import {
   GET_VOUCHERS_EXPORTACAO_IDS,
   useEditarVoucher,
   useEditarVouchersEmMassa,
+  // useEditarVouchersEmMassa,
   useVouchersFiltrados,
   useVouchersIds,
 } from "../hooks/useVouchers";
@@ -26,6 +27,7 @@ import { useModelosFixos } from "../hooks/useModelosFixos";
 import { useListaModelosTurnoPrev } from "../hooks/useModelosTurnos";
 import { useRotasExtas } from "../hooks/useRotasExtras";
 import { exportarVouchersPDF } from "../hooks/exportarVouchersPDF";
+// import ModalEditarMassa from "../componentes/ModalEditarMassa";
 
 function Relatorios() {
   return BaseTelas({
@@ -48,6 +50,7 @@ interface VoucherExportacao {
   dataHoraProgramado: string;
   dataHoraCriacao: string;
   dataHoraConclusao: string;
+  dataHoraValidacao: string;
   valorViagem: number;
   valorViagemRepasse: number;
   valorDeslocamento: number;
@@ -69,6 +72,13 @@ interface VoucherExportacao {
     modelo: string;
     cor: string;
     ano: string;
+  };
+  validacaoCliente: boolean;
+  validador: {
+    id: string;
+    nome: string;
+    funcao: string;
+    fotoUrlSolicitante: string;
   };
   modeloFixo: {
     id: string;
@@ -189,8 +199,10 @@ function RelatorioConteudo() {
       status: "Concluido",
       tipoCorrida: "",
       unidadeClienteId: "",
+      validacaoCliente: null,
     };
   });
+
 
   useEffect(() => {
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(filtro));
@@ -201,6 +213,7 @@ function RelatorioConteudo() {
     loading,
     refetch,
   } = useVouchersFiltrados(filtro);
+
 
   const [idsParaBusca, setIdsParaBusca] = useState<string[]>([]);
 
@@ -652,7 +665,7 @@ interface BtnNatuzeraProps {
 }
 
 const BtnNatuzera = styled.div<BtnNatuzeraProps>`
-  width: 80%;
+  width: 95%;
   padding: 1px;
   border-radius: 14px;
   background-color: ${({ $cor }) => $cor + 50};
@@ -902,12 +915,15 @@ function TabelaVouchersFiltrados({
       <p style={{ width: "5%", textAlign: "center" }}>Id</p>
       <p style={{ width: "17%" }}>Cliente / Unidade</p>
       <p style={{ width: "8%" }}>Solici/Cod</p>
-      <p style={{ width: "15%" }}>Motorista</p>
+      <p style={{ width: "13%" }}>Motorista</p>
       <p style={{ width: "10%" }}>Data / Hora</p>
       <p style={{ width: "15%" }}>Origem - Destino</p>
-      <p style={{ width: "10%" }}>Natureza</p>
+      <p style={{ width: "8%" }}>Natureza</p>
       <p style={{ width: "10%" }}>Status</p>
-      <p style={{ width: "8%" }}>Valor</p>
+      <p style={{ width: "6%" }}>Valor</p>
+      <p style={{ width: "6%", textAlign: "right", paddingRight: 10 }}>
+        Infos.
+      </p>
     </div>
   );
   const admin = useAdminLogado();
@@ -1148,6 +1164,7 @@ function TabelaVouchersFiltrados({
                   {v.id}
                 </p>
                 <div
+                  title={` ${v.empresaCliente.nome} / ${v.unidadeCliente.nome}`}
                   style={{
                     width: "17%",
                     display: "flex",
@@ -1193,6 +1210,13 @@ function TabelaVouchersFiltrados({
                     borderRight: `1px solid ${Cor.texto2 + 40}`,
                     padding: 5,
                   }}
+                  title={
+                    v.natureza === "Extra"
+                      ? v.solicitante?.nome || ""
+                      : v.natureza === "Fixo"
+                        ? v.modeloFixo?.nomeModelo || ""
+                        : v.modeloTurno?.nomeModelo || ""
+                  }
                 >
                   {v.natureza === "Extra"
                     ? v.solicitante?.nome || ""
@@ -1201,8 +1225,9 @@ function TabelaVouchersFiltrados({
                       : v.modeloTurno?.nomeModelo || ""}
                 </p>
                 <div
+                  title={`${v.motorista.nome}`}
                   style={{
-                    width: "15%",
+                    width: "13%",
                     whiteSpace: "nowrap",
                     textOverflow: "ellipsis",
                     display: "flex",
@@ -1311,6 +1336,7 @@ function TabelaVouchersFiltrados({
                   })}
                 </p>
                 <p
+                  title={`${v.origem} - ${v.destino}`}
                   style={{
                     width: "15%",
                     whiteSpace: "nowrap",
@@ -1328,7 +1354,7 @@ function TabelaVouchersFiltrados({
                 </p>
                 <div
                   style={{
-                    width: "10%",
+                    width: "8%",
                     whiteSpace: "nowrap",
                     overflow: "hidden",
                     textOverflow: "ellipsis",
@@ -1337,7 +1363,7 @@ function TabelaVouchersFiltrados({
                     alignItems: "center",
                     height: "100%",
                     borderRight: `1px solid ${Cor.texto2 + 40}`,
-                    padding: 5,
+                    padding: 1,
                   }}
                 >
                   <BtnNatuzera
@@ -1361,7 +1387,7 @@ function TabelaVouchersFiltrados({
                       style={{
                         // fontFamily: "Icone",
                         fontWeight: "bolder",
-                        fontSize: 14,
+                        fontSize: 12,
                       }}
                     >
                       {v.tipoCorrida === "Entrada" ? "En" : "Sa"}
@@ -1485,7 +1511,7 @@ function TabelaVouchersFiltrados({
                 </div>
                 <div
                   style={{
-                    width: "8%",
+                    width: "12%",
                     display: "flex",
                     justifyContent: "flex-start",
                     alignItems: "center",
@@ -1509,21 +1535,57 @@ function TabelaVouchersFiltrados({
                       currency: "BRL",
                     }).format(Number(valorTotal))}
                   </p>
-                  {v.valorPedagio > 0 ? (
-                    <p
-                      style={{
-                        fontFamily: "Icone",
-                        fontWeight: "bold",
-                        color: Cor.primaria,
-                      }}
-                      title={`Pedágio adicionado: ${Intl.NumberFormat("pt-BR", {
-                        style: "currency",
-                        currency: "BRL",
-                      }).format(Number(v?.valorPedagio || 0))}`}
-                    >
-                      price_check
-                    </p>
-                  ) : null}
+                  <p
+                    title={
+                      v?.qntTempoParado > 0
+                        ? "Tempo Parado: " + v.qntTempoParado + "h"
+                        : "undefined"
+                    }
+                    style={{
+                      fontFamily: "Icone",
+                      fontWeight: "bold",
+                      color:
+                        v?.qntTempoParado > 0 ? Cor.primaria : Cor.texto2 + 90,
+                      fontSize: 20,
+                    }}
+                  >
+                    av_timer
+                  </p>
+                  <p
+                    title={
+                      v?.validacaoCliente === true
+                        ? "Voucher Validado"
+                        : "Não Validado"
+                    }
+                    style={{
+                      fontFamily: "Icone",
+                      fontWeight: "bold",
+                      // color: Cor.texto2 + 90,
+                      color:
+                        v?.validacaoCliente === true
+                          ? Cor.primaria
+                          : Cor.texto2 + 90,
+                      fontSize: 20,
+                    }}
+                  >
+                    done_all
+                  </p>
+
+                  <p
+                    style={{
+                      fontFamily: "Icone",
+                      fontWeight: "bold",
+                      color:
+                        v?.valorPedagio > 0 ? Cor.primaria : Cor.texto2 + 90,
+                      fontSize: 20,
+                    }}
+                    title={`Pedágio adicionado: ${Intl.NumberFormat("pt-BR", {
+                      style: "currency",
+                      currency: "BRL",
+                    }).format(Number(v?.valorPedagio || 0))}`}
+                  >
+                    price_check
+                  </p>
                 </div>
               </LinhaTabela>
             );
@@ -1576,6 +1638,7 @@ function TabelaVouchersFiltrados({
           >
             Ação em Massa
           </BtnAcaoEmMassa>
+
           <ModalEditarMassa
             setVisivel={setVisivel}
             visivel={visivel}
@@ -3260,6 +3323,7 @@ function BaseFiltros({
       status: "Concluido",
       tipoCorrida: "",
       unidadeClienteId: "",
+      validacaoCliente: null,
     });
   };
 
@@ -3743,7 +3807,7 @@ function BaseFiltros({
       >
         <div
           style={{
-            width: "32%",
+            width: "28%",
             display: "flex",
             flexDirection: "row",
             gap: 5,
@@ -3809,7 +3873,7 @@ function BaseFiltros({
         </div>
         <div
           style={{
-            width: "32%",
+            width: "28%",
             display: "flex",
             flexDirection: "row",
             gap: 5,
@@ -3875,7 +3939,7 @@ function BaseFiltros({
         </div>
         <div
           style={{
-            width: "32%",
+            width: "28%",
             display: "flex",
             flexDirection: "row",
             gap: 5,
@@ -3934,6 +3998,74 @@ function BaseFiltros({
                   </option>
                 );
               })}
+            </select>
+          </div>
+        </div>
+        <div
+          style={{
+            width: "16%",
+            display: "flex",
+            flexDirection: "row",
+            gap: 5,
+            justifyContent: "center",
+            alignItems: "center",
+          }}
+        >
+          <p
+            style={{
+              fontSize: 12,
+              color: Cor.texto1,
+              margin: 5,
+            }}
+          >
+            Validados:
+          </p>
+          <div
+            style={{
+              width: "100%",
+              border: `1px solid ${Cor.texto2 + 50}`,
+              padding: 10,
+              borderRadius: 14,
+            }}
+          >
+            <select
+              name=""
+              id=""
+              style={{
+                outline: "none",
+                border: "none",
+                width: "100%",
+                backgroundColor: "transparent",
+                color: Cor.texto1,
+              }}
+              value={String(filtro.validacaoCliente ?? "")}
+              onChange={(e) => {
+                const valor = e.currentTarget.value;
+
+                setFiltro((anterior: typeof filtro) => ({
+                  ...anterior,
+                  validacaoCliente: valor === "" ? null : valor === "true",
+                }));
+              }}
+            >
+              <option
+                value={""}
+                style={{ backgroundColor: Cor.base2, color: Cor.texto2 + 70 }}
+              >
+                Todos
+              </option>
+              <option
+                value={"true"}
+                style={{ backgroundColor: Cor.base2, color: Cor.texto2 + 70 }}
+              >
+                Sim
+              </option>
+              <option
+                value={"false"}
+                style={{ backgroundColor: Cor.base2, color: Cor.texto2 + 70 }}
+              >
+                Não
+              </option>
             </select>
           </div>
         </div>

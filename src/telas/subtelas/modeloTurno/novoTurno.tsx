@@ -44,6 +44,7 @@ function NovoVoucherTurnoConteudo() {
   const [nomeModelo, setNomeModelo] = useState("");
   const [origem, setOrigem] = useState("");
   const [destino, setDestino] = useState("");
+  const [observacao, setObservacao] = useState("");
 
   const [valorViagem, setValorViagem] = useState(0);
   const [valorViagemRepasse, setValorViagemRepasse] = useState(0);
@@ -59,6 +60,7 @@ function NovoVoucherTurnoConteudo() {
       setEmpresaCliente(mTurno.empresaCliente?.id || "");
       setUnidadeCliente(mTurno.unidadeCliente?.id || "");
       setNomeModelo(mTurno.nomeModelo || "");
+      setObservacao(mTurno.observacao || "");
       setOrigem(mTurno.origem || "");
       setDestino(mTurno.destino || "");
       const rotaOrigem = mTurno.origem || "";
@@ -262,6 +264,48 @@ function NovoVoucherTurnoConteudo() {
         setValorDeslocamento={setValorDeslocamento}
         setValorDeslocamentoRepasse={setValorDeslocamentoRepasse}
       />
+       <div
+          style={{
+            width: "100%",
+            display: "flex",
+            flexDirection: "column",
+            gap: 2,
+            padding: 10,
+            backgroundColor: Cor.base2,
+            borderRadius: 22,
+            boxShadow: Cor.sombra,
+          }}
+        >
+          <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+        <p
+          style={{
+            fontSize: 14,
+            color: Cor.textoTurno,
+            fontWeight: "bold",
+          }}
+        >
+          Observações
+        </p>
+        <p style={{ fontSize: 12, color: Cor.texto2, marginBottom: 5 }}>
+          Detalhes do modelo do turno abaixo.
+        </p>
+      </div>
+          <input
+            placeholder="Observações"
+            style={{
+              width: "100%",
+              height: "50px",
+              padding: "10px",
+              border: `1px solid ${Cor.texto2}50`,
+              borderRadius: "18px",
+              backgroundColor: Cor.base2,
+              resize: "vertical",
+              outline: "none",
+              color: Cor.texto1,
+            }}
+            value={observacao}
+          />
+        </div>
       <IncluirPassageiros
         empresaCliente={empresaCliente}
         setPassageirosVoucher={setPassageirosVoucher}

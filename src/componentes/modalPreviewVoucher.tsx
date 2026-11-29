@@ -161,7 +161,7 @@ function ModalPreviewVoucher({
                   Detalhes
                 </p>
                 <p style={{ fontSize: 12, color: Cor.texto2 }}>
-                  Mais informações sobre o voucher completo.
+                  Mais informações sobre o voucher completo. | Criado por: {voucher.adminUsuario.nome} às {voucher.dataHoraCriacao ? new Date(voucher.dataHoraCriacao).toLocaleString("pt-BR") : "N/A"}
                 </p>
               </div>
               <div
@@ -267,6 +267,90 @@ function ModalPreviewVoucher({
                 </BtnEditarVoucher>
               )}
             </div>
+            {voucher.validacaoCliente === true && (
+              <div
+            style={{
+              width: "100%",
+              padding: "5px 0",
+              borderTop: `1px solid ${Cor.texto2}70`,
+              borderBottom: `1px solid ${Cor.texto2}70`,
+              color: Cor.texto1,
+              display: "flex",
+              flexDirection: "row",
+              justifyContent: "center",
+              alignItems: "center",
+              gap: 5,
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "row",
+                justifyContent: "center",
+                alignItems: "center",
+                backgroundColor:
+                  v?.natureza === "Fixo"
+                    ? Cor.fixo
+                    : v?.natureza === "Turno"
+                      ? Cor.turno
+                      : Cor.extra,
+                width: 50,
+                height: 30,
+                borderRadius: 18,
+                borderLeft: `5px solid ${
+                  v?.natureza === "Fixo"
+                    ? Cor.textoFixo
+                    : v?.natureza === "Turno"
+                      ? Cor.textoTurno
+                      : Cor.textoExtra
+                }70`,
+              }}
+            >
+              <p
+                style={{
+                  fontFamily: "Icone",
+                  fontWeight: "bold",
+                  color: Cor.base,
+                  fontSize: 24,
+                }}
+              >
+                done_all
+              </p>
+            </div>
+            <p>Voucher validado em:</p>
+            {voucher.dataHoraValidacao && (
+              <strong
+                style={{
+                  color:
+                    v?.natureza === "Fixo"
+                      ? Cor.textoFixo
+                      : v?.natureza === "Turno"
+                        ? Cor.textoTurno
+                        : Cor.textoExtra,
+                }}
+              >
+                {new Date(voucher.dataHoraValidacao).toLocaleString("pt-BR")}
+              </strong>
+            )}
+            {voucher.validador && (
+              <p>
+                por{" "}
+                <strong
+                  style={{
+                    color:
+                      v?.natureza === "Fixo"
+                        ? Cor.textoFixo
+                        : v?.natureza === "Turno"
+                          ? Cor.textoTurno
+                          : Cor.textoExtra,
+                  }}
+                >
+                  {voucher.validador.nome}
+                </strong>
+              </p>
+            )}
+          </div>
+            )}
           </>
         )}
       </CxModal>
@@ -1415,7 +1499,7 @@ function CardPassageiroVoucher({ p }: { p: any }) {
 function Assinatura({ v }: { v: any }) {
   const Cor = useTema().Cor;
 
-  console.log(v)
+  console.log(v);
 
   return (
     <div

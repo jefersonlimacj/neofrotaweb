@@ -38,6 +38,7 @@ function NovoVoucherTurnoConteudo() {
   const [empresaCliente, setEmpresaCliente] = useState("");
   const [unidadeCliente, setUnidadeCliente] = useState("");
   const [nomeModelo, setNomeModelo] = useState("");
+  const [observacao, setObservacao] = useState("");
   const [origem, setOrigem] = useState("");
   const [destino, setDestino] = useState("");
 
@@ -61,6 +62,7 @@ function NovoVoucherTurnoConteudo() {
       setEmpresaCliente(mTurno.empresaCliente?.id || "");
       setUnidadeCliente(mTurno.unidadeCliente?.id || "");
       setNomeModelo(mTurno.nomeModelo || "");
+      setObservacao(mTurno.observacao || "");
       setOrigem(mTurno.origem || "");
       setDestino(mTurno.destino || "");
 
@@ -96,6 +98,7 @@ function NovoVoucherTurnoConteudo() {
       destino: destino,
       empresaClienteId: empresaCliente,
       nomeModelo: nomeModelo,
+      observacao: observacao,
       operadoraId: operadoraId,
       origem: origem,
       passageirosIds: passageirosMapeados,
@@ -114,7 +117,7 @@ function NovoVoucherTurnoConteudo() {
 
   const navigate = useNavigate();
 
-  async function criarModeloTurnoFunc() {
+  async function editarModeloTurnoFunc() {
     if (
       empresaCliente === "" ||
       unidadeCliente === "" ||
@@ -222,6 +225,51 @@ function NovoVoucherTurnoConteudo() {
           setValorViagemRepasse={setValorViagemRepasse}
           setValorPedagio={setValorPedagio}
         />
+        <div
+          style={{
+            width: "100%",
+            display: "flex",
+            flexDirection: "column",
+            gap: 2,
+            padding: 10,
+            backgroundColor: Cor.base2,
+            borderRadius: 22,
+            boxShadow: Cor.sombra,
+          }}
+        >
+          <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            <p
+              style={{
+                fontSize: 14,
+                color: Cor.textoTurno,
+                fontWeight: "bold",
+              }}
+            >
+              Observações
+            </p>
+            <p style={{ fontSize: 12, color: Cor.texto2, marginBottom: 5 }}>
+              Detalhes do modelo do turno abaixo.
+            </p>
+          </div>
+          <textarea
+            placeholder="Observações"
+            style={{
+              width: "100%",
+              height: "100px",
+              padding: "10px",
+              border: `1px solid ${Cor.texto2}50`,
+              borderRadius: "18px",
+              backgroundColor: Cor.base2,
+              resize: "vertical",
+              outline: "none",
+              color: Cor.texto1,
+            }}
+            value={observacao}
+            onChange={(e) => {
+              setObservacao(e.target.value);
+            }}
+          />
+        </div>
         <IncluirPassageiros
           empresaCliente={empresaCliente}
           setPassageirosVoucher={setPassageirosVoucher}
@@ -230,7 +278,7 @@ function NovoVoucherTurnoConteudo() {
         <BtnSalvar
           $cor={Cor.turno}
           $texto={Cor.textoTurno}
-          onClick={() => criarModeloTurnoFunc()}
+          onClick={() => editarModeloTurnoFunc()}
         >
           <p>Salvar</p>
           {loading ? (
@@ -1172,7 +1220,6 @@ function SeletorPassageiro({
   );
 }
 
-
 function LinhaPassageiro({
   passageiro,
   selecionado,
@@ -1371,4 +1418,3 @@ function LinhaPassageiro({
     </>
   );
 }
-

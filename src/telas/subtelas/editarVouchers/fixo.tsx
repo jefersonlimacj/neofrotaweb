@@ -1271,6 +1271,8 @@ function IncluirPassageiros({
 }) {
   const Cor = useTema().Cor;
 
+  const adminLogado = useAdminLogado();
+
   const desabilitado = !passageirosVoucher || passageirosVoucher.length === 0;
   return (
     <div
@@ -1323,7 +1325,7 @@ function IncluirPassageiros({
               {passageirosVoucher.length}
             </strong>
           </p>
-          {statusVoucher === "Aberto" ? (
+          {statusVoucher === "Aberto" || adminLogado?.funcao === "Master" ? (
             <>
               <SeletorPassageiro
                 empresaCliente={empresaCliente}
@@ -1376,23 +1378,28 @@ function IncluirPassageiros({
           scrollbarWidth: "none",
         }}
       >
-        {passageirosVoucher.map((passageiro: any) => {
-          const selecionado = passageirosVoucher.some(
-            (p: any) => p.id === passageiro.id,
-          );
-          if (statusVoucher === "Concluido") {
-            return <CardPassageiroVoucher key={passageiro.id} p={passageiro} />;
-          } else {
+        {passageirosVoucher.map((passageiro: any, index: number) => {
+          const podeEditar =
+            statusVoucher === "Aberto" || adminLogado?.funcao === "Master";
+
+          if (podeEditar) {
             return (
               <LinhaPassageiro
+                key={passageiro.id ?? index}
                 passageiro={passageiro}
                 selecionado={false}
-                btnAdd={selecionado}
+                btnAdd={true}
                 setPassageirosVoucher={setPassageirosVoucher}
-                key={passageiro.id}
               />
             );
           }
+
+          return (
+            <CardPassageiroVoucher
+              key={passageiro.id ?? index}
+              p={passageiro}
+            />
+          );
         })}
       </div>
     </div>
@@ -1460,16 +1467,17 @@ function LinhaPassageiro({
 }) {
   const Cor = useTema().Cor;
 
-  const adicionarPassageiro = (passageiro: any) => {
-    setPassageirosVoucher((prev: any) => {
-      const existe = prev.some((p: any) => p.id === passageiro.id);
+  const dadosPassageiro =
+    passageiro?.passageiroId &&
+    typeof passageiro.passageiroId === "object"
+      ? passageiro.passageiroId
+      : passageiro;
 
-      if (existe) {
-        return prev.filter((p: any) => p.id !== passageiro.id);
-      }
-
-      return [...prev, passageiro];
-    });
+  // Remove o objeto original, sem modificar sua estrutura
+  const removerPassageiro = () => {
+    setPassageirosVoucher((prev: any[]) =>
+      prev.filter((p) => p !== passageiro)
+    );
   };
 
   return (
@@ -1519,7 +1527,7 @@ function LinhaPassageiro({
               color: Cor.texto1,
             }}
           >
-            {passageiro.nome}
+            {dadosPassageiro?.nome}
           </p>
         </div>
         <div
@@ -1551,7 +1559,7 @@ function LinhaPassageiro({
               color: Cor.texto1,
             }}
           >
-            {passageiro.endRua}, {passageiro.endBairro}, {passageiro.endCidade}
+            {dadosPassageiro.endRua}, {dadosPassageiro.endBairro}, {dadosPassageiro.endCidade}
           </p>
         </div>
         <div
@@ -1583,7 +1591,7 @@ function LinhaPassageiro({
               color: Cor.texto1,
             }}
           >
-            {passageiro.centroCustoClienteId.nome}
+            {dadosPassageiro?.centroCustoClienteId?.nome || ""}
           </p>
         </div>
         <div
@@ -1614,7 +1622,7 @@ function LinhaPassageiro({
               color: Cor.texto1,
             }}
           >
-            {passageiro.horarioEmbarque}
+            {dadosPassageiro.horarioEmbarque}
           </p>
         </div>
         <div
@@ -1628,7 +1636,7 @@ function LinhaPassageiro({
             backgroundColor: btnAdd ? Cor.primaria + 90 : Cor.primaria + 50,
             cursor: "pointer",
           }}
-          onClick={() => adicionarPassageiro(passageiro)}
+          onClick={removerPassageiro}
         >
           <p
             style={{
@@ -1638,14 +1646,13 @@ function LinhaPassageiro({
               color: Cor.primariaTxt,
             }}
           >
-            {btnAdd ? "close" : "add"}
+            close
           </p>
         </div>
       </div>
     </>
   );
 }
-
 function CardPassageiroVoucher({ p }: { p: any }) {
   const Cor = useTema().Cor;
   return (

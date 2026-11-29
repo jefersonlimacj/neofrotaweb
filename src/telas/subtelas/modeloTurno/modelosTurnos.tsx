@@ -30,6 +30,7 @@ type ModeloTurno = {
   nomeModelo?: string | null;
   ativo?: boolean | null;
   origem?: string | null;
+  observacao?: string | null;
   destino?: string | null;
   empresaCliente?: Entidade | null;
   unidadeCliente?: Entidade | null;
@@ -526,6 +527,7 @@ function LinhaModeloTurno({ mv }: { mv: ModeloTurno }) {
     <LinhaModeloTurnoStyled
       $cor={ativo ? Cor.texto2 : Cor.atencao}
       onClick={() => navigate(`/editarturno/${modeloIdCodificado}`)}
+      title={`${mv.observacao ?? mv.nomeModelo ?? mv.id}`}
     >
       <div style={{ ...estiloCelula, width: "20%", fontWeight: 700 }}>
         <div

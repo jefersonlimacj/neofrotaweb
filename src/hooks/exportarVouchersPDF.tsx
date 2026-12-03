@@ -27,21 +27,17 @@ const formatarMoeda = (valor: number | null | undefined): string => {
 };
 
 // Formato exigido: "08/10/26, 16:00"
-const formatarDataHoraProg = (dataIso?: string | null): string => {
+export const formatarDataHoraProg = (dataIso?: string | null): string => {
   if (!dataIso) return "---";
-  const d = new Date(dataIso);
-  const data = d.toLocaleDateString("pt-BR", {
-    timeZone: "America/Sao_Paulo",
+  // O horário local da programação é gravado nos campos UTC do timestamp.
+  return new Date(dataIso).toLocaleString("pt-BR", {
+    timeZone: "UTC",
     day: "2-digit",
     month: "2-digit",
     year: "2-digit",
-  });
-  const hora = d.toLocaleTimeString("pt-BR", {
-    timeZone: "America/Sao_Paulo",
     hour: "2-digit",
     minute: "2-digit",
   });
-  return `${data}, ${hora}`;
 };
 
 const getBase64ImageFromUrl = async (

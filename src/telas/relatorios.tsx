@@ -26,7 +26,7 @@ import { useNavigate } from "react-router-dom";
 import { useModelosFixos } from "../hooks/useModelosFixos";
 import { useListaModelosTurnoPrev } from "../hooks/useModelosTurnos";
 import { useRotasExtas } from "../hooks/useRotasExtras";
-import { exportarVouchersPDF } from "../hooks/exportarVouchersPDF";
+import { exportarVouchersPDF, formatarDataHoraProg } from "../hooks/exportarVouchersPDF";
 // import ModalEditarMassa from "../componentes/ModalEditarMassa";
 
 function Relatorios() {
@@ -1326,14 +1326,7 @@ function TabelaVouchersFiltrados({
                     padding: 5,
                   }}
                 >
-                  {new Date(v.dataHoraProgramado).toLocaleString("pt-BR", {
-                    timeZone: "UTC",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                    day: "2-digit",
-                    month: "2-digit",
-                    year: "2-digit",
-                  })}
+                  {formatarDataHoraProg(v.dataHoraProgramado)}
                 </p>
                 <p
                   title={`${v.origem} - ${v.destino}`}

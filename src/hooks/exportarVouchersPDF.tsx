@@ -31,11 +31,13 @@ const formatarDataHoraProg = (dataIso?: string | null): string => {
   if (!dataIso) return "---";
   const d = new Date(dataIso);
   const data = d.toLocaleDateString("pt-BR", {
+    timeZone: "America/Sao_Paulo",
     day: "2-digit",
     month: "2-digit",
     year: "2-digit",
   });
   const hora = d.toLocaleTimeString("pt-BR", {
+    timeZone: "America/Sao_Paulo",
     hour: "2-digit",
     minute: "2-digit",
   });

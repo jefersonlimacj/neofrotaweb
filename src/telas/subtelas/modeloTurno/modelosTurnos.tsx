@@ -1,13 +1,14 @@
 import BaseTelas from "../../../componentes/baseTelas";
 import EditPerfil from "../../../componentes/editPerfil";
+import AcoesModelosCsv from "../../../componentes/acoesModelosCsv";
 import { useTema } from "../../../hooks/temaContext";
 import { useListaClientes } from "../../../hooks/useEmpresaCliente";
 import { useUnidadeCliente } from "../../../hooks/useUnidadesClientes";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import styled from "styled-components";
 import { useNavigate } from "react-router-dom";
 import { useAdminLogado } from "../../../hooks/AdminLogado";
-import { useListaModelosTurnoPrev } from "../../../hooks/useModelosTurnos";
+import { useExportarModelosTurnos, useListaModelosTurnoPrev } from "../../../hooks/useModelosTurnos";
 
 type StatusFiltro = "todos" | "ativos" | "inativos";
 
@@ -104,7 +105,8 @@ export function ModelosTurnos() {
 function ModeloTurnosConteudo() {
   const { Cor } = useTema();
   const operadoraId = useAdminLogado()?.operadora?.id;
-  const { listaModelosTurno } = useListaModelosTurnoPrev({ operadoraId });
+  const { listaModelosTurno, refetch } = useListaModelosTurnoPrev({ operadoraId });
+  const carregarModelosCsv = useExportarModelosTurnos(String(operadoraId ?? ""));
 
   const [filtros, setFiltros] = useState<FiltrosTurno>(() => {
     const salvo = sessionStorage.getItem(STORAGE_KEY_TURNOS);
@@ -180,6 +182,24 @@ function ModeloTurnosConteudo() {
         limparFiltros={limparFiltros}
         quantidade={modelosFiltrados.length}
         total={modelos.length}
+        acaoCsv={
+          <AcoesModelosCsv
+            natureza="Turno"
+            carregarModelos={carregarModelosCsv}
+            recarregar={refetch}
+            renderizarBotao={(abrir) => (
+              <BtnNovoRoteiroTurno
+                type="button"
+                aria-haspopup="dialog"
+                $cor={Cor.turno}
+                $texto={Cor.textoTurno}
+                onClick={abrir}
+              >
+                Atualizar Turnos
+              </BtnNovoRoteiroTurno>
+            )}
+          />
+        }
       />
 
       <div
@@ -233,6 +253,7 @@ type FiltrosProps = {
   limparFiltros: () => void;
   quantidade: number;
   total: number;
+  acaoCsv: ReactNode;
 };
 
 function Filtros({
@@ -241,6 +262,7 @@ function Filtros({
   limparFiltros,
   quantidade,
   total,
+  acaoCsv,
 }: FiltrosProps) {
   const { Cor } = useTema();
   const operadoraId = useAdminLogado()?.operadora?.id;
@@ -308,15 +330,18 @@ function Filtros({
             Pesquise por modelo, cliente, unidade, status e trajeto.
           </p>
         </div>
-        <BtnNovoRoteiroTurno
-          type="button"
-          $cor={Cor.turno}
-          $texto={Cor.textoTurno}
-          onClick={() => navigate("/novomodeloturno")}
-        >
-          <span style={{ fontFamily: "Icone", fontSize: 20 }}>history</span>
-          Novo Roteiro Turno
-        </BtnNovoRoteiroTurno>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+          <BtnNovoRoteiroTurno
+            type="button"
+            $cor={Cor.turno}
+            $texto={Cor.textoTurno}
+            onClick={() => navigate("/novomodeloturno")}
+          >
+            <span style={{ fontFamily: "Icone", fontSize: 20 }}>history</span>
+            Novo Roteiro Turno
+          </BtnNovoRoteiroTurno>
+          {acaoCsv}
+        </div>
       </div>
 
       <div

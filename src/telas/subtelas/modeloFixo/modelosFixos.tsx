@@ -1,15 +1,17 @@
 import BaseTelas from "../../../componentes/baseTelas";
 import EditPerfil from "../../../componentes/editPerfil";
+import AcoesModelosCsv from "../../../componentes/acoesModelosCsv";
 import { useTema } from "../../../hooks/temaContext";
 import { useListaClientes } from "../../../hooks/useEmpresaCliente";
 import { useUnidadeCliente } from "../../../hooks/useUnidadesClientes";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useMotorista } from "../../../hooks/useMotorista";
 import styled from "styled-components";
 import { useNavigate } from "react-router-dom";
 import { useAdminLogado } from "../../../hooks/AdminLogado";
 import {
   useEditarModeloVoucherFixo,
+  useExportarModelosFixos,
   useModelosFixos,
 } from "../../../hooks/useModelosFixos";
 import CircularProgress from "@mui/material/CircularProgress";
@@ -165,7 +167,8 @@ export function ModelosFixos() {
 function ModeloFixosConteudo() {
   const { Cor } = useTema();
   const operadoraId = useAdminLogado()?.operadora?.id;
-  const { listaModelos } = useModelosFixos(String(operadoraId ?? "0"));
+  const { listaModelos, refetch, loading, error } = useModelosFixos(String(operadoraId ?? ""));
+  const carregarModelosCsv = useExportarModelosFixos(String(operadoraId ?? ""));
 
   const [filtros, setFiltros] = useState<FiltrosModelo>(() => {
     try {
@@ -253,6 +256,24 @@ function ModeloFixosConteudo() {
         limparFiltros={limparFiltros}
         quantidade={modelosFiltrados.length}
         total={Array.isArray(listaModelos) ? listaModelos.length : 0}
+        acaoCsv={
+          <AcoesModelosCsv
+            natureza="Fixo"
+            carregarModelos={carregarModelosCsv}
+            recarregar={refetch}
+            renderizarBotao={(abrir) => (
+              <BtnNovoRoteiroFixo
+                type="button"
+                aria-haspopup="dialog"
+                $cor={Cor.fixo}
+                $texto={Cor.textoFixo}
+                onClick={abrir}
+              >
+                Atualizar Fixos
+              </BtnNovoRoteiroFixo>
+            )}
+          />
+        }
       />
       <div
         style={{
@@ -294,7 +315,9 @@ function ModeloFixosConteudo() {
             <div
               style={{ textAlign: "center", color: Cor.texto2, padding: 28 }}
             >
-              Nenhum roteiro encontrado com os filtros selecionados.
+              {loading ? "Carregando roteiros..." : error ? (
+                <span role="alert">Não foi possível carregar os roteiros fixos. {error.message}</span>
+              ) : "Nenhum roteiro encontrado com os filtros selecionados."}
             </div>
           )}
         </div>
@@ -312,6 +335,7 @@ type PropsFiltros = {
   limparFiltros: () => void;
   quantidade: number;
   total: number;
+  acaoCsv: ReactNode;
 };
 
 function Filtros({
@@ -320,6 +344,7 @@ function Filtros({
   limparFiltros,
   quantidade,
   total,
+  acaoCsv,
 }: PropsFiltros) {
   const { Cor } = useTema();
   const operId = useAdminLogado()?.operadora?.id;
@@ -387,13 +412,17 @@ function Filtros({
             Filtre por dados do roteiro e de suas configurações.
           </div>
         </div>
-        <BtnNovoRoteiroFixo
-          $cor={Cor.fixo}
-          $texto={Cor.textoFixo}
-          onClick={() => navigate("/novofixo")}
-        >
-          + Novo Roteiro Fixo
-        </BtnNovoRoteiroFixo>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+          <BtnNovoRoteiroFixo
+            type="button"
+            $cor={Cor.fixo}
+            $texto={Cor.textoFixo}
+            onClick={() => navigate("/novofixo")}
+          >
+            + Novo Roteiro Fixo
+          </BtnNovoRoteiroFixo>
+          {acaoCsv}
+        </div>
       </div>
 
       <div

@@ -2,7 +2,7 @@ import BaseTelas from "../../../componentes/baseTelas";
 import EditPerfil from "../../../componentes/editPerfil";
 import styled from "styled-components";
 import { useTema } from "../../../hooks/temaContext";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useAdminLogado } from "../../../hooks/AdminLogado";
 import BtnRota from "./btnRota";
 import CriarRota from "./criarRota";
@@ -10,6 +10,7 @@ import { useListaClientes } from "../../../hooks/useEmpresaCliente";
 import ModalRotaValores from "./modalRotaValores";
 import { useRotasExtas } from "../../../hooks/useRotasExtras";
 import { usePedagios } from "../../../hooks/usePedagios";
+import AcoesRotasCsv from "./acoesRotasCsv";
 
 function Rotas() {
   return BaseTelas({
@@ -147,7 +148,7 @@ function ConteudoRotas() {
 
   const { listaClientes } = useListaClientes(adminLogado?.operadora.id || "0");
   const { listaPedagios } = usePedagios(adminLogado?.operadora.id || "0");
-  const { listaRotasExtras } = useRotasExtas(empresaSelecionada?.id || "0");
+  const { listaRotasExtras, refetch } = useRotasExtas(empresaSelecionada?.id || "0");
 
   const [modalRota, setModalRota] = useState(false);
 
@@ -232,6 +233,17 @@ function ConteudoRotas() {
           empresaSelecionada={empresaSelecionada}
           origem={origemBusca}
           setOrigem={setOrigemBusca}
+          acoesCsv={
+            adminLogado?.funcao === "Master" ? (
+              <AcoesRotasCsv
+                key={empresaSelecionada.id}
+                empresaId={String(empresaSelecionada.id)}
+                empresaNome={empresaSelecionada.nome}
+                rotas={listaRotasExtras}
+                recarregar={() => refetch()}
+              />
+            ) : null
+          }
         />
       )}
       <div
@@ -267,10 +279,12 @@ function BarraUtilirios({
   empresaSelecionada,
   origem,
   setOrigem,
+  acoesCsv,
 }: {
   empresaSelecionada: any;
   origem: any;
   setOrigem: any;
+  acoesCsv: ReactNode;
 }) {
   const Cor = useTema().Cor;
   return (
@@ -291,7 +305,8 @@ function BarraUtilirios({
     >
       <div
         style={{
-          width: "70%",
+          flex: 1,
+          minWidth: 0,
           display: "flex",
           flexDirection: "row",
           alignItems: "center",
@@ -319,6 +334,7 @@ function BarraUtilirios({
           alignItems: "center",
         }}
       >
+        {acoesCsv}
         <p style={{ color: Cor.primariaTxt, fontWeight: "400" }}>
           Criar Nova Rota
         </p>

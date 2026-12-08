@@ -1,4 +1,5 @@
-import { gql, useMutation, useQuery } from "@apollo/client";
+import { gql, useApolloClient, useMutation, useQuery } from "@apollo/client";
+import type { ModeloParaCsv } from "./modelosCsv";
 
 const GET_MODELOS_FIXOS = gql`
   query ModelosVoucherFixo($operadoraId: ID!) {
@@ -65,6 +66,54 @@ const GET_MODELOS_FIXOS = gql`
   }
 `;
 
+const GET_MODELOS_FIXOS_CSV = gql`
+  query ModelosVoucherFixoCsv($operadoraId: ID!) {
+    modelosVoucherFixo(operadoraId: $operadoraId) {
+      id
+      nomeModelo
+      tributacao
+      ativo
+      empresaCliente { id }
+      unidadeCliente { id }
+      valorDeslocamento
+      valorDeslocamentoRepasse
+      valorHoraParada
+      valorHoraParadaRepasse
+      valorPedagio
+      valorViagem
+      valorViagemRepasse
+      passageirosFixos { passageiroId }
+      configuracoes {
+        tipo
+        origem
+        destino
+        horario
+        domingo
+        segunda
+        terca
+        quarta
+        quinta
+        sexta
+        sabado
+        motorista { id }
+        carro { id }
+      }
+    }
+  }
+`;
+
+export function useExportarModelosFixos(operadoraId: string) {
+  const client = useApolloClient();
+  return async () => {
+    const { data } = await client.query<{ modelosVoucherFixo: ModeloParaCsv[] }>({
+      query: GET_MODELOS_FIXOS_CSV,
+      variables: { operadoraId },
+      fetchPolicy: "no-cache",
+    });
+    return data.modelosVoucherFixo;
+  };
+}
+
 export function useModelosFixos(operadoraId: string) {
   const { data, loading, error, refetch } = useQuery(GET_MODELOS_FIXOS, {
     variables: { operadoraId: operadoraId },
@@ -86,6 +135,7 @@ const GET_MODELO_FIXO_ID = gql`
     modeloVoucherFixo(id: $modeloVoucherFixoId) {
       id
       nomeModelo
+      tributacao
       configuracoes {
         id
         tipo

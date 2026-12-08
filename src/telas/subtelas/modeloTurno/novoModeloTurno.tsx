@@ -1,4 +1,5 @@
 import { useState } from "react";
+import CampoTributacaoModelo, { type TributacaoModelo } from "../../../componentes/campoTributacaoModelo";
 import BaseTelas from "../../../componentes/baseTelas";
 import EditPerfil from "../../../componentes/editPerfil";
 import { useAdminLogado } from "../../../hooks/AdminLogado";
@@ -29,6 +30,7 @@ function NovoVoucherTurnoConteudo() {
   const [empresaCliente, setEmpresaCliente] = useState("");
   const [unidadeCliente, setUnidadeCliente] = useState("");
   const [nomeModelo, setNomeModelo] = useState("");
+  const [tributacao, setTributacao] = useState<TributacaoModelo | "">("");
   const [observacao, setObservacao] = useState("");
   const [origem, setOrigem] = useState("");
   const [destino, setDestino] = useState("");
@@ -60,6 +62,7 @@ function NovoVoucherTurnoConteudo() {
       destino: destino,
       empresaClienteId: empresaCliente,
       nomeModelo: nomeModelo,
+      tributacao: tributacao || null,
       observacao: observacao,
       operadoraId: operadoraId,
       origem: origem,
@@ -140,6 +143,8 @@ function NovoVoucherTurnoConteudo() {
         setUnidadeCliente={setUnidadeCliente}
         nomeModelo={nomeModelo}
         setNomeModelo={setNomeModelo}
+        tributacao={tributacao}
+        setTributacao={setTributacao}
         origem={origem}
         setOrigem={setOrigem}
         destino={destino}
@@ -279,6 +284,8 @@ function DadosGerais({
   unidadeCliente,
   setUnidadeCliente,
   nomeModelo,
+  tributacao,
+  setTributacao,
   setNomeModelo,
 }: {
   origem: string;
@@ -290,6 +297,8 @@ function DadosGerais({
   unidadeCliente: string;
   setUnidadeCliente: any;
   nomeModelo: string;
+  tributacao: TributacaoModelo | "";
+  setTributacao: (valor: TributacaoModelo | "") => void;
   setNomeModelo: any;
 }) {
   const { Cor } = useTema();
@@ -450,14 +459,14 @@ function DadosGerais({
       </div>
       <div
         style={{
-          display: "flex",
-          flexDirection: "row",
+          display: "grid",
+          gridTemplateColumns: "repeat(3, minmax(0, 3fr)) minmax(0, 1fr)",
+          gap: 8,
           width: "100%",
-          justifyContent: "space-between",
-          alignItems: "center",
+          alignItems: "start",
         }}
       >
-        <div style={{ display: "flex", flexDirection: "column", width: "32%" }}>
+        <div style={{ display: "flex", flexDirection: "column" }}>
           <p
             style={{
               fontSize: 14,
@@ -513,7 +522,7 @@ function DadosGerais({
             </select>
           </div>
         </div>
-        <div style={{ display: "flex", flexDirection: "column", width: "32%" }}>
+        <div style={{ display: "flex", flexDirection: "column" }}>
           <p
             style={{
               fontSize: 14,
@@ -570,7 +579,7 @@ function DadosGerais({
             </select>
           </div>
         </div>
-        <div style={{ display: "flex", flexDirection: "column", width: "32%" }}>
+        <div style={{ display: "flex", flexDirection: "column" }}>
           <p
             style={{
               fontSize: 14,
@@ -604,6 +613,7 @@ function DadosGerais({
             />
           </div>
         </div>
+        <CampoTributacaoModelo natureza="Turno" valor={tributacao} onChange={setTributacao} />
       </div>
     </div>
   );

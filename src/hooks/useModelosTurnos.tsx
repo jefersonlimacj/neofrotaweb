@@ -1,4 +1,5 @@
-import { gql, useMutation, useQuery } from "@apollo/client";
+import { gql, useApolloClient, useMutation, useQuery } from "@apollo/client";
+import type { ModeloParaCsv } from "./modelosCsv";
 
 const CREATE_MODELO_TURNO = gql`
   mutation CriarModeloVoucherTurno($dados: CriarModeloVoucherTurnoInput!) {
@@ -48,8 +49,44 @@ const GET_LIST_MODELO_PREV = gql`
   }
 `;
 
+const GET_MODELOS_TURNOS_CSV = gql`
+  query ModelosVoucherTurnoCsv($filtro: FiltroModeloVoucherTurnoInput!) {
+    listarModelosVoucherTurno(filtro: $filtro) {
+      id
+      nomeModelo
+      ativo
+      tributacao
+      origem
+      destino
+      observacao
+      empresaCliente { id }
+      unidadeCliente { id }
+      valorViagem
+      valorViagemRepasse
+      valorHoraParada
+      valorHoraParadaRepasse
+      valorDeslocamento
+      valorDeslocamentoRepasse
+      valorPedagio
+      passageirosTurno { passageiroId }
+    }
+  }
+`;
+
+export function useExportarModelosTurnos(operadoraId: string) {
+  const client = useApolloClient();
+  return async () => {
+    const { data } = await client.query<{ listarModelosVoucherTurno: ModeloParaCsv[] }>({
+      query: GET_MODELOS_TURNOS_CSV,
+      variables: { filtro: { operadoraId } },
+      fetchPolicy: "no-cache",
+    });
+    return data.listarModelosVoucherTurno;
+  };
+}
+
 export function useListaModelosTurnoPrev(filtro: any) {
-  const { data, loading, error } = useQuery(GET_LIST_MODELO_PREV, {
+  const { data, loading, error, refetch } = useQuery(GET_LIST_MODELO_PREV, {
     variables: {
       filtro,
     },
@@ -58,6 +95,7 @@ export function useListaModelosTurnoPrev(filtro: any) {
 
   return {
     listaModelosTurno: data?.listarModelosVoucherTurno || [],
+    refetch,
     loading,
     error,
   };
@@ -68,6 +106,7 @@ const GET_MODELO_TURNO = gql`
     obterModeloVoucherTurno(id: $obterModeloVoucherTurnoId) {
       id
       nomeModelo
+      tributacao
       ativo
       observacao
       origem

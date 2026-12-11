@@ -152,9 +152,27 @@ function ModeloTurnosConteudo() {
     [listaModelosTurno],
   );
 
+  const [ordenacao, setOrdenacao] = useState<Ordenacao>({
+    coluna: "nome",
+    direcao: "asc",
+  });
+
+  function ordenarPor(coluna: ColunaOrdenavel) {
+    setOrdenacao((atual) => ({
+      coluna,
+      direcao: atual.coluna === coluna && atual.direcao === "asc" ? "desc" : "asc",
+    }));
+  }
+
   const modelosFiltrados = useMemo(
-    () => modelos.filter((modelo) => correspondeAosFiltros(modelo, filtros)),
-    [modelos, filtros],
+    () => modelos
+      .filter((modelo) => correspondeAosFiltros(modelo, filtros))
+      .sort((a, b) => {
+        const obterValor = VALORES_ORDENACAO[ordenacao.coluna];
+        const resultado = COMPARADOR_TURNOS.compare(obterValor(a), obterValor(b));
+        return ordenacao.direcao === "asc" ? resultado : -resultado;
+      }),
+    [modelos, filtros, ordenacao],
   );
 
   return (
@@ -211,11 +229,12 @@ function ModeloTurnosConteudo() {
         }}
       >
         <div style={{ minWidth: 950 }}>
-          <Cabecalho />
+          <Cabecalho ordenacao={ordenacao} ordenarPor={ordenarPor} />
         </div>
         <div
           style={{
             flex: 1,
+            minWidth: 950,
             overflowY: "auto",
             display: "flex",
             flexDirection: "column",
@@ -485,21 +504,46 @@ function Filtros({
   );
 }
 
-const COLUNAS = [
-  { titulo: "Código / Nome do Roteiro", largura: "20%" },
-  { titulo: "Rota", largura: "30%" },
-  { titulo: "Cliente", largura: "15%" },
-  { titulo: "Unidade", largura: "15%" },
-  { titulo: "Ações", largura: "20%" },
-];
+const COMPARADOR_TURNOS = new Intl.Collator("pt-BR", { sensitivity: "base", numeric: true });
+const VALORES_ORDENACAO = {
+  nome: nomeDoRoteiro,
+  observacao: (modelo: ModeloTurno) => modelo.observacao?.trim() ?? "",
+  rota: (modelo: ModeloTurno) => [modelo.origem?.trim(), modelo.destino?.trim()].join(" "),
+  cliente: (modelo: ModeloTurno) => modelo.empresaCliente?.nome?.trim() ?? "",
+  unidade: (modelo: ModeloTurno) => modelo.unidadeCliente?.nome?.trim() ?? "",
+};
 
-function Cabecalho() {
+type ColunaOrdenavel = keyof typeof VALORES_ORDENACAO;
+type Ordenacao = { coluna: ColunaOrdenavel; direcao: "asc" | "desc" };
+
+const COLUNAS: { titulo: string; chave?: ColunaOrdenavel }[] = [
+  { titulo: "Código / Nome do Roteiro", chave: "nome" },
+  { titulo: "Observação", chave: "observacao" },
+  { titulo: "Rota", chave: "rota" },
+  { titulo: "Cliente", chave: "cliente" },
+  { titulo: "Unidade", chave: "unidade" },
+  { titulo: "Ações" },
+];
+const LARGURAS_COLUNAS = "minmax(0, 18fr) minmax(0, 22fr) minmax(0, 24fr) minmax(0, 13fr) minmax(0, 12fr) minmax(0, 11fr)";
+
+function nomeDoRoteiro(modelo: ModeloTurno) {
+  return modelo.nomeModelo?.trim() || `Roteiro #${modelo.id}`;
+}
+
+function Cabecalho({
+  ordenacao,
+  ordenarPor,
+}: {
+  ordenacao: Ordenacao;
+  ordenarPor: (coluna: ColunaOrdenavel) => void;
+}) {
   const { Cor } = useTema();
 
   return (
     <div
       style={{
-        display: "flex",
+        display: "grid",
+        gridTemplateColumns: LARGURAS_COLUNAS,
         width: "100%",
         boxSizing: "border-box",
         backgroundColor: Cor.turno,
@@ -507,21 +551,38 @@ function Cabecalho() {
         padding: "8px 5px",
       }}
     >
-      {COLUNAS.map((coluna) => (
-        <div
-          key={coluna.titulo}
-          style={{
-            width: coluna.largura,
-            boxSizing: "border-box",
-            textAlign: "center",
-            color: Cor.base2,
-            fontSize: 13,
-            borderLeft: `1px solid ${Cor.base2}40`,
-          }}
-        >
-          {coluna.titulo}
-        </div>
-      ))}
+      {COLUNAS.map(({ titulo, chave }) => {
+        const ativa = chave === ordenacao.coluna;
+        const ordem = ordenacao.direcao === "asc" ? "crescente" : "decrescente";
+        const proxima = ativa && ordenacao.direcao === "asc" ? "decrescente" : "crescente";
+
+        return (
+          <div
+            key={titulo}
+            style={{
+              boxSizing: "border-box",
+              textAlign: "center",
+              color: Cor.base2,
+              fontSize: 13,
+              borderLeft: `1px solid ${Cor.base2}40`,
+            }}
+          >
+            {chave ? (
+              <button
+                type="button"
+                onClick={() => ordenarPor(chave)}
+                aria-label={`${titulo}${ativa ? `, ordem atual ${ordem}` : ""}. Ordenar em ordem ${proxima}.`}
+                style={{
+                  width: "100%", border: 0, background: "transparent", color: "inherit",
+                  font: "inherit", fontWeight: ativa ? 700 : 400, cursor: "pointer",
+                }}
+              >
+                {titulo} <span aria-hidden="true">{ativa ? (ordenacao.direcao === "asc" ? "↑" : "↓") : "↕"}</span>
+              </button>
+            ) : titulo}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -532,11 +593,27 @@ function LinhaModeloTurno({ mv }: { mv: ModeloTurno }) {
   const ativo = mv.ativo === true;
   const textoLinha = ativo ? Cor.textoTurno : Cor.atencao;
   const modeloIdCodificado = btoa(String(mv.id));
+  const observacao = mv.observacao?.trim();
+  const estiloCaixa: CSSProperties = {
+    width: "100%",
+    height: 46,
+    display: "grid",
+    alignContent: "center",
+    gridTemplateColumns: "minmax(0, 1fr)",
+    padding: "6px 7px",
+    borderRadius: 8,
+    border: `1px solid ${Cor.turno}60`,
+    backgroundColor: `${Cor.turno}10`,
+    boxSizing: "border-box",
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  };
 
   const estiloCelula: CSSProperties = {
     boxSizing: "border-box",
     minHeight: 62,
-    padding: "7px 10px",
+    padding: "8px 10px",
     display: "flex",
     flexDirection: "column",
     justifyContent: "center",
@@ -552,30 +629,35 @@ function LinhaModeloTurno({ mv }: { mv: ModeloTurno }) {
     <LinhaModeloTurnoStyled
       $cor={ativo ? Cor.texto2 : Cor.atencao}
       onClick={() => navigate(`/editarturno/${modeloIdCodificado}`)}
-      title={`${mv.observacao ?? mv.nomeModelo ?? mv.id}`}
+      title={nomeDoRoteiro(mv)}
     >
-      <div style={{ ...estiloCelula, width: "20%", fontWeight: 700 }}>
-        <div
-          style={{
-            width: "100%",
-            padding: 7,
-            borderRadius: 8,
-            border: `1px solid ${Cor.turno}60`,
-            backgroundColor: `${Cor.turno}10`,
-            boxSizing: "border-box",
-          }}
-        >
-          {mv.nomeModelo?.trim() || `Roteiro #${mv.id}`}
+      <div style={{ ...estiloCelula, fontWeight: 700, paddingInlineStart: 8 }}>
+        <div style={estiloCaixa}>
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{nomeDoRoteiro(mv)}</span>
         </div>
-        <small style={{ fontSize: 11, fontWeight: 400, color: textoLinha }}>
-          #{mv.id} · {ativo ? "Ativo" : "Inativo"}
-        </small>
+      </div>
+
+      <div style={estiloCelula}>
+        <div style={estiloCaixa} title={observacao}>
+          <span
+            style={{
+              display: "-webkit-box",
+              WebkitBoxOrient: "vertical",
+              WebkitLineClamp: 2,
+              lineHeight: "16px",
+              maxHeight: 32,
+              whiteSpace: "normal",
+              overflow: "hidden",
+            }}
+          >
+            {observacao || "—"}
+          </span>
+        </div>
       </div>
 
       <div
         style={{
           ...estiloCelula,
-          width: "30%",
           alignItems: "flex-start",
           textAlign: "left",
         }}
@@ -588,16 +670,16 @@ function LinhaModeloTurno({ mv }: { mv: ModeloTurno }) {
         </span>
       </div>
 
-      <div style={{ ...estiloCelula, width: "15%" }}>
+      <div style={{ ...estiloCelula }}>
         {mv.empresaCliente?.nome || "-"}
       </div>
 
-      <div style={{ ...estiloCelula, width: "15%" }}>
+      <div style={{ ...estiloCelula }}>
         {mv.unidadeCliente?.nome || "-"}
       </div>
 
       <div
-        style={{ ...estiloCelula, width: "20%", flexDirection: "row", gap: 8 }}
+        style={{ ...estiloCelula, flexDirection: "row", justifyContent: "flex-end", paddingInline: 0, gap: 8 }}
       >
         <BtnAcaoTurno
           type="button"
@@ -648,7 +730,8 @@ const BtnNovoRoteiroTurno = styled.button<{ $cor: string; $texto: string }>`
 `;
 
 const LinhaModeloTurnoStyled = styled.div<{ $cor: string }>`
-  display: flex;
+  display: grid;
+  grid-template-columns: ${LARGURAS_COLUNAS};
   width: 100%;
   flex-shrink: 0;
   box-sizing: border-box;

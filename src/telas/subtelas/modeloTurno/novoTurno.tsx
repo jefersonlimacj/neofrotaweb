@@ -1074,7 +1074,7 @@ function DetalhesEntrada({
 }) {
   const { Cor } = useTema();
   const operadora = useAdminLogado()?.operadora.id;
-  const { listaMotoristas } = useMotorista(operadora);
+  const { listaMotoristas } = useMotorista(operadora, true);
 
   const [selected, setSelected] = React.useState<Date[] | undefined>();
 
@@ -1510,7 +1510,7 @@ function DetalhesSaida({
 }) {
   const { Cor } = useTema();
   const operadora = useAdminLogado()?.operadora.id;
-  const { listaMotoristas } = useMotorista(operadora);
+  const { listaMotoristas } = useMotorista(operadora, true);
 
   const [selected, setSelected] = React.useState<Date[] | undefined>();
 

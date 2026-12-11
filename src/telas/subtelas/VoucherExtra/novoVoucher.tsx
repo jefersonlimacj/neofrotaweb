@@ -623,7 +623,7 @@ function DetalhesDoVoucher({
 
   const { listaRotasExtras } = useRotasExtas(empresaCliente || "0");
 
-  const { listaMotoristas } = useMotorista(operId);
+  const { listaMotoristas } = useMotorista(operId, true);
 
   const rotaValor = rotaExtra?.rotaValor || [];
 

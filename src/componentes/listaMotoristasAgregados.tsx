@@ -1,448 +1,552 @@
-import { useMemo, useState } from "react";
+import { gql, useMutation, useQuery } from "@apollo/client";
+import { Button, Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material";
+import { useState, type CSSProperties } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import styled from "styled-components";
+import { useAdminLogado } from "../hooks/AdminLogado";
 import { useTema } from "../hooks/temaContext";
-import { gql, useQuery } from "@apollo/client";
-import { jwtDecode } from "jwt-decode";
-import icinativo from "../assets/animations/icinativo.json";
-import { useNavigate } from "react-router-dom";
-import Lottie from "lottie-react";
 
-type ColunaOrdenacao =
-  | "id"
-  | "nome"
-  | "email"
-  | "cpf"
-  | "tipoMotorista"
-  | "statusCnh";
-
-function ListaMotoristasAgregados() {
-  const [busca, setBusca] = useState("");
-  const Cor = useTema().Cor;
-  const navigate = useNavigate();
-
-  const [ordenacao, setOrdenacao] = useState<{
-    coluna: ColunaOrdenacao | null;
-    direcao: "asc" | "desc";
-  }>({ coluna: null, direcao: "asc" });
-
-  const GET_MOTORISTAS_OPERADORA_ID = gql`
-    query MotoristasOperadora($motoristasOperadoraId: ID!) {
-      motoristasOperadora(id: $motoristasOperadoraId) {
+const MOTORISTAS_CONTROLE = gql`
+  query MotoristasParaControle($filtro: FiltroControleMotoristas!) {
+    motoristasParaControle(filtro: $filtro) {
+      pagina
+      total
+      ativos
+      inativos
+      cnhsAVencer
+      cnhsVencidas
+      tipos
+      marcasModelos { marca modelo }
+      veiculosSemMotorista { id placa marca modelo vinculado }
+      motoristas {
         id
         nome
         email
-        senha
         fotoMotorista
         cpf
-        cnh
         vCnh
         statusMotorista
         tipoMotorista
-        dataCriacao
-        operadoraId {
-          id
-        }
-        statusCnh
+        veiculosControle { id placa marca modelo vinculado }
       }
     }
-  `;
+  }
+`;
 
-  interface JwtPayload {
-    adminUsuarioId?: string;
-    operadoraId?: string;
+const RESTAURAR_MOTORISTA = gql`
+  mutation RestaurarMotorista($id: ID!, $tipo: TipoMotoristaRestaurado!) {
+    restaurarMotorista(id: $id, tipo: $tipo) {
+      id
+      email
+      tipoMotorista
+      statusMotorista
+    }
+  }
+`;
+
+const ATIVAR_MOTORISTA = gql`
+  mutation AtivarMotorista($id: ID!) {
+    ativarMotorista(id: $id) {
+      id
+      statusMotorista
+    }
+  }
+`;
+
+type VeiculoControle = { id: number; placa: string; marca: string; modelo: string; vinculado: boolean };
+
+type Motorista = {
+  id: string;
+  nome: string | null;
+  email: string | null;
+  fotoMotorista: string | null;
+  cpf: string | null;
+  vCnh: string | null;
+  statusMotorista: boolean | null;
+  tipoMotorista: string | null;
+  veiculosControle: VeiculoControle[];
+};
+
+type SituacaoCNH = "valida" | "avencer" | "vencida" | "semdata";
+const ROTULOS_CNH: Record<SituacaoCNH, string> = {
+  valida: "Válida",
+  avencer: "Vence em até 30 dias",
+  vencida: "Vencida",
+  semdata: "Sem validade informada",
+};
+const FILTROS_VAZIOS = { nome: "", placa: "", marca: "", modelo: "", cnh: "", tipo: "" };
+const normalizarVeiculo = (valor: string) =>
+  valor.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+const DIA_EM_MS = 86_400_000;
+const DATA_CNH = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", dateStyle: "short" });
+const DATA_BAHIA = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Bahia", year: "numeric", month: "numeric", day: "numeric",
+});
+
+function hojeEmDias(agora: Date) {
+  const partes = DATA_BAHIA.formatToParts(agora);
+  const valor = (tipo: string) => Number(partes.find((parte) => parte.type === tipo)?.value);
+  return Date.UTC(valor("year"), valor("month") - 1, valor("day")) / DIA_EM_MS;
+}
+
+function obterSituacaoCNH(validade: string | null, hoje: number) {
+  const vencimento = validade ? new Date(validade) : null;
+  if (!vencimento || !Number.isFinite(vencimento.getTime())) {
+    return { vencimento: null, situacao: "semdata" as const };
+  }
+  const dias = Math.floor(vencimento.getTime() / DIA_EM_MS) - hoje;
+  const situacao: SituacaoCNH = dias < 0 ? "vencida" : dias <= 30 ? "avencer" : "valida";
+  return { vencimento, situacao };
+}
+
+type PaginaMotoristas = {
+  pagina: number;
+  total: number;
+  ativos: number;
+  inativos: number;
+  cnhsAVencer: number;
+  cnhsVencidas: number;
+  tipos: string[];
+  marcasModelos: { marca: string; modelo: string }[];
+  veiculosSemMotorista: VeiculoControle[];
+  motoristas: Motorista[];
+};
+
+const COLUNAS = [
+  { rotulo: "ID", chave: "id" },
+  { rotulo: "Nome", chave: "nome" },
+  { rotulo: "E-mail", chave: "email" },
+  { rotulo: "CPF", chave: "cpf" },
+  { rotulo: "Tipo", chave: "tipoMotorista" },
+  { rotulo: "Veículos", chave: "placas" },
+  { rotulo: "Validade da CNH", chave: "vCnh" },
+];
+
+function ListaMotoristasAgregados() {
+  const { Cor } = useTema();
+  const operadoraId = useAdminLogado()?.operadora?.id;
+  const [filtros, setFiltros] = useState(FILTROS_VAZIOS);
+  const [parametros, setParametros] = useSearchParams();
+  const mostrarExcluidos = parametros.get("lista") === "excluidos";
+  const tipoFiltrado = mostrarExcluidos ? "" : filtros.tipo;
+  const filtrosAtivos = Boolean(filtros.nome || filtros.placa || filtros.marca || filtros.modelo || filtros.cnh || tipoFiltrado);
+  const [ordenacao, setOrdenacao] = useState({ coluna: 1, ascendente: true });
+  const paginaDaUrl = Number(parametros.get("pagina"));
+  const pagina = Number.isInteger(paginaDaUrl) && paginaDaUrl >= 1 && paginaDaUrl <= 2147483647
+    ? paginaDaUrl : 1;
+  const limiteDaUrl = Number(parametros.get("limite"));
+  const limite = [25, 50, 100].includes(limiteDaUrl) ? limiteDaUrl : 25;
+  const token = localStorage.getItem("token");
+  const context = { headers: { authorization: token ? `Bearer ${token}` : "" } };
+  const { data, previousData, loading, error, refetch } = useQuery<{ motoristasParaControle: PaginaMotoristas }>(
+    MOTORISTAS_CONTROLE,
+    {
+      variables: { filtro: {
+        ...filtros, tipo: tipoFiltrado, cnh: filtros.cnh || null, excluidos: mostrarExcluidos,
+        pagina, limite, coluna: COLUNAS[ordenacao.coluna].chave, direcao: ordenacao.ascendente ? "asc" : "desc",
+      } },
+      context,
+      skip: !operadoraId || !token,
+      fetchPolicy: "cache-and-network",
+      notifyOnNetworkStatusChange: true,
+    },
+  );
+
+  const [restaurar, { loading: restaurando }] = useMutation(RESTAURAR_MOTORISTA);
+  const [ativar, { loading: ativando }] = useMutation(ATIVAR_MOTORISTA);
+  const [acao, setAcao] = useState<{ motorista: Motorista; tipo: "restaurar" | "ativar" } | null>(null);
+  const [tipoRestaurado, setTipoRestaurado] = useState("");
+  const [erroAcao, setErroAcao] = useState("");
+  const [mensagem, setMensagem] = useState("");
+  const salvando = restaurando || ativando;
+
+  function abrirAcao(motorista: Motorista, tipo: "restaurar" | "ativar") {
+    setAcao({ motorista, tipo });
+    setTipoRestaurado("");
+    setErroAcao("");
+    setMensagem("");
   }
 
-  const token = localStorage.getItem("token");
-  const decoded = token ? jwtDecode<JwtPayload>(token) : null;
-  const operadoraId = decoded ? decoded.operadoraId : null;
-
-  const { data } = useQuery(GET_MOTORISTAS_OPERADORA_ID, {
-    variables: { motoristasOperadoraId: operadoraId },
-  });
-
-  const listaMotoristasTotal = data?.motoristasOperadora;
-
-  const listaMotoristas = listaMotoristasTotal?.filter(
-    (motorista: any) => motorista?.tipoMotorista !== "Excluido",
-  );
-
-  const listaMotoristasFiltrada = listaMotoristas?.filter((motorista: any) => {
-    const isAtivo = motorista.tipoMorista !== "Excluido";
-
-    if (!busca) return isAtivo;
-    return (
-      isAtivo && motorista.nome.toLowerCase().includes(busca.toLowerCase())
-    );
-  });
-
-  const handleOrdenar = (coluna: ColunaOrdenacao) => {
-    setOrdenacao((prev) => {
-      if (prev.coluna === coluna) {
-        return { coluna, direcao: prev.direcao === "desc" ? "asc" : "desc" };
-      }
-      return { coluna, direcao: "asc" };
-    });
-  };
-
-const listaOrdenada = useMemo(() => {
-    if (!ordenacao.coluna || !listaMotoristasFiltrada) return listaMotoristasFiltrada;
-
-    return [...listaMotoristasFiltrada].sort((a, b) => {
-      let valorA = a[ordenacao.coluna!];
-      let valorB = b[ordenacao.coluna!];
-
-      // Fallbacks
-      if (valorA === null || valorA === undefined) valorA = "";
-      if (valorB === null || valorB === undefined) valorB = "";
-
-      // 1. Tratamento específico para o ID (Força a leitura como Número)
-      if (ordenacao.coluna === "id") {
-        return ordenacao.direcao === "asc"
-          ? Number(valorA) - Number(valorB)
-          : Number(valorB) - Number(valorA);
-      }
-
-      // 2. Tratamento para Booleanos (ex: statusCnh)
-      if (typeof valorA === "boolean" && typeof valorB === "boolean") {
-        const numA = valorA ? 1 : 0;
-        const numB = valorB ? 1 : 0;
-        return ordenacao.direcao === "asc" ? numA - numB : numB - numA;
-      }
-
-      // 3. Tratamento para Números nativos
-      if (typeof valorA === "number" && typeof valorB === "number") {
-        return ordenacao.direcao === "asc" ? valorA - valorB : valorB - valorA;
-      }
-
-      // 4. Tratamento para Strings
-      const strA = String(valorA).toLowerCase();
-      const strB = String(valorB).toLowerCase();
-
-      // A propriedade 'numeric: true' resolve ordenações de strings mistas com números naturalmente
-      if (ordenacao.direcao === "asc") {
-        return strA.localeCompare(strB, undefined, { numeric: true });
+  async function confirmarAcao() {
+    if (!acao || salvando || (acao.tipo === "restaurar" && !tipoRestaurado)) return;
+    const id = acao.motorista.id;
+    setErroAcao("");
+    try {
+      if (acao.tipo === "restaurar") {
+        await restaurar({ variables: { id, tipo: tipoRestaurado }, context });
+        setMensagem("Motorista restaurado e mantido na lista de inativos.");
       } else {
-        return strB.localeCompare(strA, undefined, { numeric: true });
+        await ativar({ variables: { id }, context });
+        setMensagem("Motorista ativado.");
       }
-    });
-  }, [listaMotoristasFiltrada, ordenacao]);
-  
-  const RenderIconeOrdenacao = ({ coluna }: { coluna: ColunaOrdenacao }) => {
-    if (ordenacao.coluna !== coluna) return null;
-    return (
-      <span
-        style={{ fontFamily: "Icone", fontSize: 14, verticalAlign: "middle" }}
-      >
-        {ordenacao.direcao === "asc" ? "arrow_upward" : "arrow_downward"}
-      </span>
-    );
+      setAcao(null);
+      void refetch().catch(() => {});
+    } catch (erro) {
+      setErroAcao(erro instanceof Error ? erro.message : "Não foi possível atualizar o motorista.");
+    }
+  }
+
+  const hoje = hojeEmDias(new Date());
+  const consulta = data?.motoristasParaControle;
+  const resultados = (consulta?.motoristas ?? []).map((motorista) => ({
+    ...motorista, ...obterSituacaoCNH(motorista.vCnh, hoje),
+  }));
+  const opcoesConsulta = consulta ?? previousData?.motoristasParaControle;
+  const tipos = opcoesConsulta?.tipos ?? [];
+  const pares = opcoesConsulta?.marcasModelos ?? [];
+  const veiculosSemMotorista = consulta?.veiculosSemMotorista ?? [];
+  const marcas = [...new Map(pares.map(({ marca }) => [normalizarVeiculo(marca), marca])).values()];
+  const modelos = [...new Map(pares
+    .filter(({ marca, modelo }) => modelo && (!filtros.marca || normalizarVeiculo(marca) === normalizarVeiculo(filtros.marca)))
+    .map(({ modelo }) => [normalizarVeiculo(modelo), modelo])).values()]
+    .sort((a, b) => a.localeCompare(b, "pt-BR", { numeric: true, sensitivity: "base" }));
+  const total = consulta?.total ?? 0;
+  const paginaAtual = consulta?.pagina ?? pagina;
+  const totalPaginas = Math.max(1, Math.ceil(total / limite));
+  const resumo = [
+    { rotulo: "Ativos", total: consulta?.ativos, cor: Cor.ativo },
+    { rotulo: "Inativos", total: consulta?.inativos, cor: Cor.texto2 },
+    { rotulo: "CNHs a vencer em 30 dias", total: consulta?.cnhsAVencer, cor: Cor.secundaria },
+    { rotulo: "CNHs vencidas", total: consulta?.cnhsVencidas, cor: Cor.atencao },
+  ];
+  const secoes = mostrarExcluidos
+    ? [{ titulo: "Motoristas excluídos", linhas: resultados }]
+    : [
+      { titulo: "Motoristas ativos", linhas: resultados.filter(({ statusMotorista }) => statusMotorista === true) },
+      { titulo: "Motoristas inativos", linhas: resultados.filter(({ statusMotorista }) => statusMotorista === false) },
+      { titulo: "Motoristas sem status informado", linhas: resultados.filter(({ statusMotorista }) => statusMotorista === null) },
+    ].filter(({ linhas }) => linhas.length);
+
+  function atualizarPaginacao(novaPagina: number, novoLimite = limite) {
+    const proximos = new URLSearchParams(parametros);
+    if (novaPagina === 1) proximos.delete("pagina");
+    else proximos.set("pagina", String(novaPagina));
+    if (novoLimite === 25) proximos.delete("limite");
+    else proximos.set("limite", String(novoLimite));
+    if (proximos.toString() !== parametros.toString()) setParametros(proximos, { replace: true });
+  }
+
+  function alternarExcluidos() {
+    const proximos = new URLSearchParams(parametros);
+    if (mostrarExcluidos) proximos.delete("lista");
+    else proximos.set("lista", "excluidos");
+    proximos.delete("pagina");
+    setParametros(proximos);
+  }
+
+  function alterarFiltro(campo: keyof typeof FILTROS_VAZIOS, valor: string) {
+    atualizarPaginacao(1);
+    setFiltros((atual) => ({ ...atual, [campo]: valor, ...(campo === "marca" ? { modelo: "" } : {}) }));
+  }
+
+  const card: CSSProperties = {
+    width: "100%", minWidth: 0, backgroundColor: Cor.base2,
+    borderRadius: 22, boxShadow: Cor.sombra, padding: 15, color: Cor.texto1,
+  };
+  const campo: CSSProperties = {
+    width: "100%", padding: "9px 12px", minHeight: 38, borderRadius: 12,
+    border: "1px solid " + Cor.texto2 + "50", backgroundColor: Cor.base2, color: Cor.texto1, font: "inherit",
+  };
+  const rotulo: CSSProperties = { display: "grid", gap: 5, fontSize: 13 };
+  const cabecalho: CSSProperties = { textAlign: "left", backgroundColor: Cor.texto2 + "25", padding: 8 };
+  const celula: CSSProperties = { padding: "6px 8px", borderBottom: "1px solid " + Cor.texto2 + "25" };
+  const corSituacao: Record<SituacaoCNH, string> = {
+    valida: Cor.ativo, avencer: Cor.secundaria, vencida: Cor.atencao, semdata: Cor.texto2,
   };
 
-  return (
-    <div
-      style={{
-        width: "100%",
-        backgroundColor: Cor.base2,
-        borderRadius: 22,
-        boxShadow: Cor.sombra,
-        padding: 15,
-      }}
-    >
-      <div
-        style={{
-          width: "100%",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          borderBottom: "1px solid" + Cor.texto2 + 50,
-          paddingBottom: 10,
-          marginBottom: 10,
-        }}
-      >
-        <div>
-          <p style={{ fontWeight: "500", color: Cor.primaria }}>
-            Lista de Motoristas
-          </p>
-          <p style={{ fontSize: 12, color: Cor.secundaria }}>
-            Lista de motoristas Agregados e Funcionários cadastrados.
-          </p>
-        </div>
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "row",
-            gap: 10,
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <p
-            style={{
-              fontFamily: "Icone",
-              fontWeight: "bold",
-              fontSize: "24px",
-              color: Cor.primaria,
-              cursor: "pointer",
-            }}
-            // onClick={() =>
-            //   exportarPlanilha(
-            //     lista_unidades,
-            //     `Unidades ${empresa?.nome}`,
-            //     "csv"
-            //   )
-            // }
+  function renderizarPaginacao(posicao: "superior" | "inferior") {
+    return (
+      <nav aria-label={`Paginação ${posicao} de motoristas`} style={{ ...card, display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 13 }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          Motoristas por página
+          <select
+            value={limite}
+            onChange={(evento) => atualizarPaginacao(1, Number(evento.target.value))}
+            style={{ ...campo, width: "auto" }}
           >
-            download
-          </p>
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "row",
-              padding: "5px 15px",
-              backgroundColor: Cor.texto2 + 20,
-              borderRadius: 22,
-              gap: 5,
-            }}
-          >
-            <p
-              style={{
-                fontFamily: "Icone",
-                fontWeight: "bold",
-                fontSize: "24px",
-                color: Cor.primaria,
-              }}
-            >
-              search
-            </p>
-            <input
-              type="text"
-              style={{
-                border: "none",
-                backgroundColor: "transparent",
-                width: "100%",
-                outline: "none",
-                color: Cor.texto1,
-              }}
-              placeholder="Buscar..."
-              value={busca}
-              onChange={(e) => setBusca(e.target.value)}
-            />
-            <p
-              style={{
-                fontFamily: "Icone",
-                fontWeight: "bold",
-                fontSize: "24px",
-                color: Cor.primaria,
-                cursor: "pointer",
-              }}
-            >
-              close
-            </p>
-          </div>
+            {[25, 50, 100].map((quantidade) => <option key={quantidade} value={quantidade}>{quantidade}</option>)}
+          </select>
+        </label>
+        <span aria-live={posicao === "superior" ? "polite" : undefined}>
+          {loading ? "Carregando..." : total
+            ? `${(paginaAtual - 1) * limite + 1}–${Math.min(paginaAtual * limite, total)} de ${total}`
+            : "0 motoristas"}
+        </span>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <Button size="small" disabled={loading || paginaAtual <= 1} onClick={() => atualizarPaginacao(paginaAtual - 1)}>
+            Anterior
+          </Button>
+          <span>Página {paginaAtual} de {totalPaginas}</span>
+          <Button size="small" disabled={loading || paginaAtual >= totalPaginas} onClick={() => atualizarPaginacao(paginaAtual + 1)}>
+            Próxima
+          </Button>
         </div>
-      </div>
-      <table>
-        <style>
-          {`table {
-              width: 100%;
-              border-collapse: collapse;
-              }         
-            th {
-              text-align: left;
-              padding: 5px;
-              color: ${Cor.texto1};
-              font-size: 12px;
-              background-color: ${Cor.texto2 + 80};
-              cursor: pointer;
-              }
-            td {
-              text-align: left;
-              padding: 5px;
-              color: ${Cor.texto1};       
-              }
-            tr:nth-child(even) {
-              background-color: ${Cor.base};
-              }
-            tr:hover {
-              background-color: ${Cor.texto1 + "15"};
-              
-              }
-           `}
-        </style>
-        <thead>
-          <tr>
-            <th style={{ width: "60px", textAlign: "center", cursor: "default" }}>Foto</th>
-            <th style={{ width: 60, textAlign: "center" }} onClick={() => handleOrdenar("id")}>
-              ID <RenderIconeOrdenacao coluna="id" />
-            </th>
-            <th onClick={() => handleOrdenar("nome")}>
-              Nome <RenderIconeOrdenacao coluna="nome" />
-            </th>
-            <th onClick={() => handleOrdenar("email")}>
-              Email <RenderIconeOrdenacao coluna="email" />
-            </th>
-            <th style={{ width: 120, textAlign: "center" }} onClick={() => handleOrdenar("cpf")}>
-              CPF <RenderIconeOrdenacao coluna="cpf" />
-            </th>
-            <th style={{ width: 120, textAlign: "center" }} onClick={() => handleOrdenar("tipoMotorista")}>
-              Tipo <RenderIconeOrdenacao coluna="tipoMotorista" />
-            </th>
-            <th style={{ width: 130, textAlign: "center" }} onClick={() => handleOrdenar("statusCnh")}>
-              Validade CNH <RenderIconeOrdenacao coluna="statusCnh" />
-            </th>
-            <th style={{ width: 100, textAlign: "center", cursor: "default" }}>Ações</th>
-          </tr>
-        </thead>
-        <tbody>
-          {listaOrdenada?.map((motorista: any) => (
-            <tr key={motorista.id} style={{ fontSize: 14 }}>
-              <td>
-                <img
-                  src={
-                    motorista.fotoMotorista ||
-                    "https://iyqleanlhzcnndzuugkg.supabase.co/storage/v1/object/public/neofrotabkt/foto_perfil_motorista/default.png"
-                  }
-                  alt="Foto do motorista"
-                  style={{
-                    width: 50,
-                    aspectRatio: 1,
-                    borderRadius: 14,
-                    objectFit: "cover",
-                    boxShadow: Cor.sombra,
-                  }}
-                />
-              </td>
-              <td
-                style={{
-                  textAlign: "left",
-                  fontWeight: "bold",
-                  color: Cor.texto2,
-                }}
-              >
-                {motorista.id}
-              </td>
-              <td>{motorista.nome}</td>
-              <td>{motorista.email}</td>
-              <td>{motorista.cpf}</td>
-              <td>
-                <TipoMotorista tipo={motorista.tipoMotorista} />
-              </td>
-              <td>
-                <AlertaCNH status={motorista.statusCnh} />
-              </td>
-              <td
-                style={{
-                  width: 100,
-                  height: 60,
-                  display: "flex",
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 15,
-                  padding: "5px 10px",
-                  borderRadius: 22,
-                }}
-              >
-                <style>{`.btn-acao {
-              cursor: pointer;
-              color: ${Cor.texto2};
-              font-family: "Icone";
-              font-weight: bold;
-              font-size: 24px;
-              transition: color 0.3s ease-in-out; /* BÓNUS: Adiciona uma transição suave */
-              }
+      </nav>
+    );
+  }
 
-            .btn-acao:hover {
-              color: ${Cor.primaria};
-              }`}</style>
-                <p
-                  className="btn-acao"
-                  onClick={() => navigate(`/motorista/${motorista.id}`)}
-                >
-                  visibility
-                </p>
-                <p className="btn-acao">edit</p>
-              </td>
-            </tr>
+  return (
+    <div style={{ width: "100%", minWidth: 0, display: "grid", gap: 16 }}>
+      <section style={card} aria-labelledby="consulta-motoristas">
+        <h2 id="consulta-motoristas" style={{ fontSize: 16, color: Cor.secundaria, marginBottom: 12 }}>
+          Controle de Motoristas
+        </h2>
+        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
+          {data && !mostrarExcluidos && resumo.map(({ rotulo, total, cor }) => (
+            <span key={rotulo} style={{ backgroundColor: cor + "18", padding: "6px 10px", borderRadius: 12, fontSize: 12 }}>
+              <strong style={{ color: cor }}>{total}</strong> {rotulo}
+            </span>
           ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
+          <button
+            type="button"
+            onClick={alternarExcluidos}
+            style={{ ...campo, width: "auto", minHeight: 0, padding: "6px 12px", color: Cor.secundaria, cursor: "pointer", fontSize: 12 }}
+          >
+            {mostrarExcluidos ? "Voltar para motoristas" : "Excluídos"}
+          </button>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 160px), 1fr))", gap: 10 }}>
+          <label style={rotulo}>
+            Nome do motorista
+            <input style={campo} type="search" value={filtros.nome} onChange={(e) => alterarFiltro("nome", e.target.value)} />
+          </label>
+          <label style={rotulo}>
+            Placa do veículo
+            <input style={campo} type="search" value={filtros.placa} onChange={(e) => alterarFiltro("placa", e.target.value)} />
+          </label>
+          <label style={rotulo}>
+            Marca do veículo
+            <select style={campo} value={filtros.marca} onChange={(e) => alterarFiltro("marca", e.target.value)}>
+              <option value="">Todas as marcas</option>
+              {marcas.map((marca) => <option key={marca} value={marca}>{marca}</option>)}
+            </select>
+          </label>
+          <label style={rotulo}>
+            Modelo do veículo
+            <select style={campo} value={filtros.modelo} onChange={(e) => alterarFiltro("modelo", e.target.value)}>
+              <option value="">Todos os modelos</option>
+              {modelos.map((modelo) => <option key={modelo} value={modelo}>{modelo}</option>)}
+            </select>
+          </label>
+          <label style={rotulo}>
+            Validade da CNH
+            <select style={campo} value={filtros.cnh} onChange={(e) => alterarFiltro("cnh", e.target.value)}>
+              <option value="">Todas as situações</option>
+              {Object.entries(ROTULOS_CNH).map(([valor, nome]) => <option key={valor} value={valor}>{nome}</option>)}
+            </select>
+          </label>
+          {!mostrarExcluidos && (
+            <label style={rotulo}>
+              Tipo de motorista
+              <select style={campo} value={filtros.tipo} onChange={(e) => alterarFiltro("tipo", e.target.value)}>
+                <option value="">Todos os tipos</option>
+                {tipos.map((tipo) => <option key={tipo} value={tipo}>{tipo}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+        {filtrosAtivos && (
+          <button type="button" onClick={() => { atualizarPaginacao(1); setFiltros(FILTROS_VAZIOS); }} style={{ ...campo, width: "auto", cursor: "pointer", marginTop: 10 }}>
+            Limpar filtros
+          </button>
+        )}
+      </section>
 
-function TipoMotorista({ tipo }: { tipo: string }) {
-  const Cor = useTema().Cor;
-  return (
-    <div
-      style={{
-        width: 120,
-        height: 30,
-        display: "flex",
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 5,
-        padding: 10,
-        borderRadius: 14,
-        backgroundColor:
-          tipo === "Agregado" ? Cor.primaria + 20 : Cor.secundaria + 20,
-        objectFit: "cover",
-      }}
-    >
-      <p
-        style={{
-          fontFamily: "Icone",
-          color: tipo === "Agregado" ? Cor.primaria : Cor.secundaria,
-          fontWeight: "bold",
-          fontSize: 20,
-        }}
-      >
-        {tipo === "Agregado" ? "supervisor_account" : "badge"}
-      </p>
-      <p style={{ color: Cor.texto1, fontWeight: "bold", fontSize: 12 }}>
-        {tipo}
-      </p>
-    </div>
-  );
-}
-
-function AlertaCNH({ status }: { status: boolean }) {
-  const Cor = useTema().Cor;
-  return (
-    <div
-      style={{
-        width: 90,
-        height: 30,
-        display: "flex",
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: status ? "center" : "center",
-        padding: "5px 10px",
-        borderRadius: 14,
-        gap: 5,
-        backgroundColor: status ? Cor.ativo + 30 : Cor.inativo + 30,
-        objectFit: "cover",
-      }}
-    >
-      {status ? null : (
-        <Lottie
-          animationData={icinativo}
-          loop={true}
-          style={{ width: 20, height: 20 }}
-        />
+      {mensagem && <p role="status" style={{ color: Cor.texto1 }}>{mensagem}</p>}
+      {error && <p role="alert" style={{ color: Cor.atencao }}>Não foi possível carregar os motoristas.</p>}
+      {loading && !data && <p role="status" style={{ color: Cor.texto1 }}>Carregando motoristas...</p>}
+      {renderizarPaginacao("superior")}
+      {consulta && !total && !mostrarExcluidos && !veiculosSemMotorista.length && (
+        <p style={{ ...card, fontSize: 13 }}>Nenhum motorista encontrado com os filtros atuais.</p>
       )}
-
-      <p
-        style={{
-          color: status ? Cor.ativo : Cor.atencao,
-          fontWeight: "bold",
-          fontSize: 12,
-        }}
+      {consulta && secoes.map(({ titulo, linhas }) => (
+          <section key={titulo} style={card} aria-label={titulo}>
+            <h2 style={{ color: Cor.secundaria, fontSize: 15, marginBottom: 10 }}>
+              {titulo} <span style={{ color: Cor.texto2, fontWeight: 400 }}>({linhas.length})</span>
+            </h2>
+            {linhas.length ? (
+              <div style={{ overflowX: "auto" }}>
+                <table aria-label={titulo} style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                  <thead>
+                    <tr>
+                      <th scope="col" style={cabecalho}>Foto</th>
+                      {COLUNAS.map(({ rotulo }, coluna) => {
+                        const selecionada = ordenacao.coluna === coluna;
+                        return (
+                          <th key={rotulo} scope="col" aria-sort={selecionada ? ordenacao.ascendente ? "ascending" : "descending" : undefined} style={cabecalho}>
+                            <button
+                              type="button"
+                              style={{ background: "transparent", border: 0, color: "inherit", font: "inherit", fontWeight: 600, cursor: "pointer", textAlign: "left" }}
+                              onClick={() => {
+                                atualizarPaginacao(1);
+                                setOrdenacao((atual) => ({ coluna, ascendente: atual.coluna !== coluna || !atual.ascendente }));
+                              }}
+                            >
+                              {rotulo} {selecionada && <span aria-hidden="true">{ordenacao.ascendente ? "↑" : "↓"}</span>}
+                            </button>
+                          </th>
+                        );
+                      })}
+                      <th scope="col" style={cabecalho}>Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {linhas.map((motorista) => (
+                      <tr key={motorista.id}>
+                        <td style={celula}>
+                          <img
+                            src={motorista.fotoMotorista || "https://iyqleanlhzcnndzuugkg.supabase.co/storage/v1/object/public/neofrotabkt/foto_perfil_motorista/default.png"}
+                            alt=""
+                            loading="lazy"
+                            style={{ width: 44, height: 44, borderRadius: 12, objectFit: "cover" }}
+                          />
+                        </td>
+                        <td style={celula}>{motorista.id}</td>
+                        <td style={celula}>{motorista.nome || "—"}</td>
+                        <td style={celula}>{motorista.email || "—"}</td>
+                        <td style={celula}>{motorista.cpf || "—"}</td>
+                        <td style={celula}>{mostrarExcluidos ? "Excluído" : motorista.tipoMotorista || "—"}</td>
+                        <td style={celula}>
+                          {motorista.veiculosControle.length ? motorista.veiculosControle.map((veiculo) => (
+                            <div key={veiculo.id}>
+                              <strong>{veiculo.placa || "—"}</strong>{" "}
+                              <span>{veiculo.marca} {veiculo.modelo}</span>
+                              {!veiculo.vinculado && <div style={{ fontSize: 11, color: Cor.secundaria }}>Proprietário · sem vínculo</div>}
+                            </div>
+                          )) : "—"}
+                        </td>
+                        <td style={celula}>
+                          {motorista.vencimento && <div>{DATA_CNH.format(motorista.vencimento)}</div>}
+                          <strong style={{ color: corSituacao[motorista.situacao], fontSize: 12 }}>
+                            {ROTULOS_CNH[motorista.situacao]}
+                          </strong>
+                        </td>
+                        <td style={celula}>
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                          <BotaoVerPerfil
+                            to={`/motorista/${motorista.id}`}
+                            state={{ buscaAgregados: parametros.toString() }}
+                            $cor={Cor.primaria}
+                            $texto={Cor.texto1}
+                          >
+                            <span aria-hidden="true" style={{ fontFamily: "Icone", fontSize: 18 }}>visibility</span>
+                            Ver perfil
+                          </BotaoVerPerfil>
+                          {(mostrarExcluidos || motorista.statusMotorista === false) && (
+                            <Button
+                              type="button"
+                              variant="outlined"
+                              size="small"
+                              onClick={() => abrirAcao(motorista, mostrarExcluidos ? "restaurar" : "ativar")}
+                              sx={{ color: Cor.secundaria, borderColor: Cor.secundaria, borderRadius: "12px", textTransform: "none" }}
+                            >
+                              {mostrarExcluidos ? "Restaurar" : "Ativar"}
+                            </Button>
+                          )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : <p style={{ fontSize: 13, color: Cor.texto2 }}>Nenhum motorista nesta lista com os filtros atuais.</p>}
+          </section>
+      ))}
+      {veiculosSemMotorista.length > 0 && (
+        <section style={card} aria-label="Veículos sem conta de motorista">
+          <h2 style={{ color: Cor.secundaria, fontSize: 15, marginBottom: 10 }}>Veículos sem conta de motorista</h2>
+          <ul style={{ listStyle: "none", display: "grid", gap: 6, fontSize: 13 }}>
+            {veiculosSemMotorista.map((veiculo) => (
+              <li key={veiculo.id}><strong>{veiculo.placa || "—"}</strong> · {veiculo.marca} {veiculo.modelo}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {renderizarPaginacao("inferior")}
+      <Dialog
+        open={acao !== null}
+        onClose={() => { if (!salvando) setAcao(null); }}
+        aria-labelledby="titulo-acao-motorista"
+        fullWidth
+        maxWidth="xs"
+        slotProps={{ paper: { sx: { borderRadius: "22px", bgcolor: Cor.base2, color: Cor.texto1 } } }}
       >
-        {status ? "Válida" : "Vencida"}
-      </p>
+        <DialogTitle id="titulo-acao-motorista" sx={{ fontSize: 16, fontWeight: 700, color: Cor.secundaria }}>
+          {acao?.tipo === "restaurar" ? "Restaurar motorista" : "Ativar motorista"}
+        </DialogTitle>
+        <DialogContent sx={{ display: "grid", gap: 10/8, fontSize: 14 }}>
+          <strong>{acao?.motorista.nome || `Motorista #${acao?.motorista.id}`}</strong>
+          {acao?.tipo === "restaurar" ? (
+            <>
+              <p>O e-mail original será recuperado e o motorista voltará para a lista de inativos.</p>
+              <label style={rotulo}>
+                Tipo do motorista
+                <select style={campo} value={tipoRestaurado} disabled={salvando} onChange={(e) => setTipoRestaurado(e.target.value)}>
+                  <option value="">Selecione o tipo</option>
+                  <option value="Agregado">Agregado</option>
+                  <option value="Funcionario">Funcionário</option>
+                </select>
+              </label>
+            </>
+          ) : <p>O motorista poderá voltar a acessar o aplicativo e receber novos vouchers.</p>}
+          {erroAcao && <p role="alert" style={{ color: Cor.atencao }}>{erroAcao}</p>}
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={salvando} onClick={() => setAcao(null)} sx={{ color: Cor.texto2, textTransform: "none" }}>
+            Cancelar
+          </Button>
+          <Button
+            variant="contained"
+            disabled={!acao || salvando || (acao.tipo === "restaurar" && !tipoRestaurado)}
+            onClick={() => void confirmarAcao()}
+            sx={{ bgcolor: Cor.secundaria, color: Cor.base, borderRadius: "12px", textTransform: "none" }}
+          >
+            {salvando ? "Salvando..." : acao?.tipo === "restaurar" ? "Restaurar" : "Ativar"}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </div>
   );
 }
+
+const BotaoVerPerfil = styled(Link)<{ $cor: string; $texto: string }>`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid ${({ $cor }) => $cor};
+  border-radius: 12px;
+  background-color: ${({ $cor }) => $cor}24;
+  color: ${({ $texto }) => $texto};
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 160ms ease, transform 160ms ease;
+
+  span {
+    color: ${({ $cor }) => $cor};
+  }
+
+  &:hover {
+    background-color: ${({ $cor }) => $cor}45;
+    transform: translateY(-1px);
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${({ $cor }) => $cor};
+    outline-offset: 2px;
+  }
+
+  &:active {
+    transform: translateY(0);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+    transform: none;
+  }
+`;
 
 export default ListaMotoristasAgregados;

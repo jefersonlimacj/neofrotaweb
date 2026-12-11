@@ -220,6 +220,15 @@ function ModeloFixosConteudo() {
 
   const limparFiltros = () => setFiltros({ ...FILTROS_INICIAIS });
 
+  const [ordenacao, setOrdenacao] = useState<Ordenacao>({ coluna: "nome", direcao: "asc" });
+
+  function ordenarPor(coluna: ColunaOrdenavel) {
+    setOrdenacao((atual) => ({
+      coluna,
+      direcao: atual.coluna === coluna && atual.direcao === "asc" ? "desc" : "asc",
+    }));
+  }
+
   const modelosFiltrados = useMemo(() => {
     const modelos = Array.isArray(listaModelos)
       ? (listaModelos as Modelo[])
@@ -229,8 +238,13 @@ function ModeloFixosConteudo() {
         ...modelo,
         ativo: statusAlterados[String(modelo.id)] ?? modelo.ativo,
       }))
-      .filter((modelo) => correspondeAoFiltro(modelo, filtros));
-  }, [listaModelos, filtros, statusAlterados]);
+      .filter((modelo) => correspondeAoFiltro(modelo, filtros))
+      .sort((a, b) => {
+        const obterValor = VALORES_ORDENACAO[ordenacao.coluna];
+        const resultado = COMPARADOR_FIXOS.compare(obterValor(a), obterValor(b));
+        return ordenacao.direcao === "asc" ? resultado : -resultado;
+      });
+  }, [listaModelos, filtros, statusAlterados, ordenacao]);
 
   return (
     <div
@@ -284,7 +298,7 @@ function ModeloFixosConteudo() {
         }}
       >
         <div style={{ minWidth: 1000 }}>
-          <Cabecalho />
+          <Cabecalho ordenacao={ordenacao} ordenarPor={ordenarPor} />
         </div>
         <div
           style={{
@@ -623,16 +637,52 @@ function Filtros({
   );
 }
 
-const COLUNAS = [
-  { titulo: "Código do Roteiro", largura: "20%" },
-  { titulo: "Rota", largura: "20%" },
-  { titulo: "Tipo", largura: "8%" },
-  { titulo: "Cliente", largura: "12%" },
-  { titulo: "Unidade", largura: "15%" },
-  { titulo: "Motoristas", largura: "20%" },
+function obterConfiguracoes(modelo: Modelo) {
+  return {
+    entrada: modelo.configuracoes?.find((config) => texto(config.tipo) === "entrada"),
+    saida: modelo.configuracoes?.find((config) => texto(config.tipo) === "saida"),
+  };
+}
+
+const COMPARADOR_FIXOS = new Intl.Collator("pt-BR", { sensitivity: "base", numeric: true });
+const VALORES_ORDENACAO = {
+  nome: (modelo: Modelo) => modelo.nomeModelo?.trim() || `Roteiro #${modelo.id}`,
+  rota: (modelo: Modelo) => {
+    const rota = modelo.configuracoes?.[0];
+    return [rota?.origem?.trim(), rota?.destino?.trim()].join(" ");
+  },
+  tipo: (modelo: Modelo) => {
+    const { entrada, saida } = obterConfiguracoes(modelo);
+    return [entrada && "Entrada", saida && "Saída"].filter(Boolean).join(" e ");
+  },
+  cliente: (modelo: Modelo) => modelo.empresaCliente?.nome?.trim() ?? "",
+  unidade: (modelo: Modelo) => modelo.unidadeCliente?.nome?.trim() ?? "",
+  motoristas: (modelo: Modelo) => {
+    const { entrada, saida } = obterConfiguracoes(modelo);
+    return [entrada?.motorista?.nome?.trim(), saida?.motorista?.nome?.trim()].filter(Boolean).join(" ");
+  },
+};
+
+type ColunaOrdenavel = keyof typeof VALORES_ORDENACAO;
+type Ordenacao = { coluna: ColunaOrdenavel; direcao: "asc" | "desc" };
+
+const COLUNAS: { titulo: string; largura: string; chave?: ColunaOrdenavel }[] = [
+  { titulo: "Código do Roteiro", largura: "20%", chave: "nome" },
+  { titulo: "Rota", largura: "20%", chave: "rota" },
+  { titulo: "Tipo", largura: "8%", chave: "tipo" },
+  { titulo: "Cliente", largura: "12%", chave: "cliente" },
+  { titulo: "Unidade", largura: "15%", chave: "unidade" },
+  { titulo: "Motoristas", largura: "20%", chave: "motoristas" },
   { titulo: "Ação", largura: "5%" },
 ];
-function Cabecalho() {
+
+function Cabecalho({
+  ordenacao,
+  ordenarPor,
+}: {
+  ordenacao: Ordenacao;
+  ordenarPor: (coluna: ColunaOrdenavel) => void;
+}) {
   const { Cor } = useTema();
   return (
     <div
@@ -645,21 +695,39 @@ function Cabecalho() {
         boxSizing: "border-box",
       }}
     >
-      {COLUNAS.map((col) => (
-        <div
-          key={col.titulo}
-          style={{
-            width: col.largura,
-            textAlign: "center",
-            color: Cor.base2,
-            fontSize: 13,
-            borderLeft: `1px solid ${Cor.base2}40`,
-            boxSizing: "border-box",
-          }}
-        >
-          {col.titulo}
-        </div>
-      ))}
+      {COLUNAS.map(({ titulo, largura, chave }) => {
+        const ativa = chave === ordenacao.coluna;
+        const ordem = ordenacao.direcao === "asc" ? "crescente" : "decrescente";
+        const proxima = ativa && ordenacao.direcao === "asc" ? "decrescente" : "crescente";
+
+        return (
+          <div
+            key={titulo}
+            style={{
+              width: largura,
+              textAlign: "center",
+              color: Cor.base2,
+              fontSize: 13,
+              borderLeft: `1px solid ${Cor.base2}40`,
+              boxSizing: "border-box",
+            }}
+          >
+            {chave ? (
+              <button
+                type="button"
+                onClick={() => ordenarPor(chave)}
+                aria-label={`${titulo}${ativa ? `, ordem atual ${ordem}` : ""}. Ordenar em ordem ${proxima}.`}
+                style={{
+                  width: "100%", border: 0, background: "transparent", color: "inherit",
+                  font: "inherit", fontWeight: ativa ? 700 : 400, cursor: "pointer",
+                }}
+              >
+                {titulo} <span aria-hidden="true">{ativa ? (ordenacao.direcao === "asc" ? "↑" : "↓") : "↕"}</span>
+              </button>
+            ) : titulo}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -678,10 +746,7 @@ function LinhaModeloFixo({
   const { editarModeloVoucherFixo, loading } = useEditarModeloVoucherFixo(
     String(operId ?? "0"),
   );
-  const entrada = mv.configuracoes?.find((c) => texto(c.tipo) === "entrada");
-  const saida = mv.configuracoes?.find(
-    (c) => texto(c.tipo) === "saida" || texto(c.tipo) === "saída",
-  );
+  const { entrada, saida } = obterConfiguracoes(mv);
   const corTexto = statusVoucher ? Cor.textoFixo : Cor.atencao;
   const cellStyle: CSSProperties = {
     padding: "5px 8px",

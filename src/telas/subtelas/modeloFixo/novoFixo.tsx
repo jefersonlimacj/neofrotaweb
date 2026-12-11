@@ -1063,7 +1063,7 @@ function DetalhesEntrada({
 }) {
   const { Cor } = useTema();
   const operadora = useAdminLogado()?.operadora.id;
-  const { listaMotoristas } = useMotorista(operadora);
+  const { listaMotoristas } = useMotorista(operadora, true);
 
   const [carro, setCarro] = useState<any>();
 
@@ -1468,7 +1468,7 @@ function DetalhesSaida({
 }) {
   const { Cor } = useTema();
   const operadora = useAdminLogado()?.operadora.id;
-  const { listaMotoristas } = useMotorista(operadora);
+  const { listaMotoristas } = useMotorista(operadora, true);
 
   const [carro, setCarro] = useState<any>();
 

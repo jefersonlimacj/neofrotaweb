@@ -1,4 +1,5 @@
 import Lottie from "lottie-react";
+import type { CSSProperties } from "react";
 import icativo from "../../../../assets/animations/icativo.json";
 import icinativo from "../../../../assets/animations/icinativo.json";
 import { useTema } from "../../../../hooks/temaContext";
@@ -13,6 +14,21 @@ function CardDetalhesVeiculo({ motorista }: { motorista: any }) {
     carroAtrelado && carroAtrelado.length > 0 ? carroAtrelado[0] : null;
 
   const Cor = useTema().Cor;
+
+  const estiloCard: CSSProperties = {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 280,
+    display: "flex",
+    flexDirection: "column",
+    backgroundColor: Cor.secundaria + 20,
+    borderRadius: 22,
+    border: "1px solid " + Cor.secundaria + 30,
+    padding: 10,
+    boxShadow: Cor.sombra,
+    gap: 10,
+    boxSizing: "border-box",
+  };
 
   const normalize = (text: string) => {
     if (!text) return "";
@@ -29,21 +45,7 @@ function CardDetalhesVeiculo({ motorista }: { motorista: any }) {
 
   if (loading || !veiculo) {
     return (
-      <div
-        style={{
-          width: "50%",
-          height: 280,
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "space-between",
-          backgroundColor: Cor.secundaria + 20,
-          borderRadius: 22,
-          border: "1px solid " + Cor.secundaria + 30,
-          padding: 10,
-          boxShadow: Cor.sombra,
-          gap: 10,
-        }}
-      >
+      <div style={estiloCard}>
         <div
           style={{
             width: "100%",
@@ -54,17 +56,18 @@ function CardDetalhesVeiculo({ motorista }: { motorista: any }) {
           }}
         >
           <p style={{ color: Cor.secundaria, fontSize: 14 }}>
-            Detalhes Veiculo
+            Detalhes do Veículo
           </p>
           <div
-            style={{ width: "40%", height: 1, backgroundColor: Cor.primaria }}
+            style={{ flex: 1, minWidth: 0, marginInline: 10, height: 1, backgroundColor: Cor.primaria }}
           />
           <OptCarros />
         </div>
         <div
           style={{
             width: "100%",
-            height: "80%",
+            flex: 1,
+            minWidth: 0,
             display: "flex",
             justifyContent: "center",
             alignItems: "center",
@@ -106,7 +109,7 @@ function CardDetalhesVeiculo({ motorista }: { motorista: any }) {
               >
                 <img
                   src="https://iyqleanlhzcnndzuugkg.supabase.co/storage/v1/object/public/neofrotabkt/carros/default.png"
-                  style={{ width: "80%", opacity: 0.1 }}
+                  style={{ width: "80%", maxHeight: 180, objectFit: "contain", opacity: 0.1 }}
                   alt=""
                 />
                 <p
@@ -127,20 +130,7 @@ function CardDetalhesVeiculo({ motorista }: { motorista: any }) {
   }
 
   return (
-    <div
-      style={{
-        width: "50%",
-        height: 280,
-        display: "flex",
-        flexDirection: "column",
-        backgroundColor: Cor.secundaria + 20,
-        borderRadius: 22,
-        border: "1px solid " + Cor.secundaria + 30,
-        padding: 10,
-        boxShadow: Cor.sombra,
-        gap: 10,
-      }}
-    >
+    <div style={estiloCard}>
       <div
         style={{
           width: "100%",
@@ -150,16 +140,17 @@ function CardDetalhesVeiculo({ motorista }: { motorista: any }) {
           justifyContent: "space-between",
         }}
       >
-        <p style={{ color: Cor.secundaria, fontSize: 14 }}>Detalhes Veiculo</p>
+        <p style={{ color: Cor.secundaria, fontSize: 14 }}>Detalhes do Veículo</p>
         <div
-          style={{ width: "40%", height: 1, backgroundColor: Cor.primaria }}
+          style={{ flex: 1, minWidth: 0, marginInline: 10, height: 1, backgroundColor: Cor.primaria }}
         />
         <OptCarros />
       </div>
       <div
         style={{
-          display: "flex",
-          flexDirection: "row",
+          display: "grid",
+          gridTemplateColumns: "minmax(0, 3fr) minmax(0, 2fr)",
+          alignItems: "center",
           gap: 10,
           width: "100%",
         }}
@@ -167,13 +158,14 @@ function CardDetalhesVeiculo({ motorista }: { motorista: any }) {
         <img
           src={imgCarro}
           alt=""
-          style={{ width: "60%", borderRadius: 22, objectFit: "contain" }}
+          style={{ width: "100%", maxHeight: 180, borderRadius: 22, objectFit: "contain" }}
         />
         <div
           style={{
-            width: "40%",
+            minWidth: 0,
             display: "flex",
             flexDirection: "column",
+            overflowWrap: "anywhere",
             gap: 10,
           }}
         >
@@ -262,16 +254,17 @@ function CardDetalhesVeiculo({ motorista }: { motorista: any }) {
       <div
         style={{
           width: "100%",
-          height: "100%",
-          display: "flex",
-          flexDirection: "row",
-          alignItems: "flex-end",
-          justifyContent: "space-between",
+          marginTop: "auto",
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 170px), 1fr))",
+          alignItems: "center",
+          gap: 10,
         }}
       >
         <div
           style={{
-            width: "40%",
+            minWidth: 0,
+            overflowWrap: "anywhere",
             display: "flex",
             flexDirection: "column",
             alignItems: "flex-start",
@@ -290,21 +283,22 @@ function CardDetalhesVeiculo({ motorista }: { motorista: any }) {
         </div>
         <div
           style={{
-            width: "55%",
-            height: 40,
+            minWidth: 0,
+            minHeight: 40,
             backgroundColor: veiculo?.vCrlv ? Cor.ativo + 20 : Cor.inativo + 20,
             borderRadius: 22,
             display: "flex",
             flexDirection: "row",
             alignItems: "center",
-            justifyContent: "space-between",
-            padding: 10,
+            justifyContent: "center",
+            gap: 8,
+            padding: "7px 10px",
           }}
         >
           <Lottie
             animationData={veiculo?.vCrlv ? icativo : icinativo}
             loop={true}
-            style={{ width: 25, height: 25 }}
+            style={{ width: 25, height: 25, flexShrink: 0 }}
             autoPlay
           />
           <p
@@ -312,6 +306,7 @@ function CardDetalhesVeiculo({ motorista }: { motorista: any }) {
               color: veiculo?.vCrlv ? Cor.ativo : Cor.inativo,
               fontSize: 16,
               fontWeight: "bold",
+              overflowWrap: "anywhere",
             }}
           >
             {veiculo?.vCrlv ? "Licenciamento Válido" : "Licenciamento Vencido"}

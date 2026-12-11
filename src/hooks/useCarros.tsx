@@ -25,15 +25,8 @@ const GET_CARRO = gql`
   }
 `;
 
-interface Carro {
+interface Carro extends DadosCarro {
   id: string;
-  placa: string;
-  marca: string;
-  modelo: string;
-  cor: string;
-  crlv: string;
-  chassi: string;
-  ano: string;
   agregadoId: number;
   motoristaId: number;
   operadoraId: number;
@@ -124,7 +117,7 @@ const CREATE_CARRO = gql`
   }
 `;
 
-interface NovoCarroInput {
+export interface DadosCarro {
   placa: string;
   marca: string;
   modelo: string;
@@ -132,8 +125,11 @@ interface NovoCarroInput {
   crlv: string;
   chassi: string;
   ano: string;
+}
+
+interface NovoCarroInput extends DadosCarro {
   agregadoId: number;
-  operadoraId: number;
+  operadoraId: number | null;
 }
 
 export function useCreateCarro() {
@@ -220,16 +216,32 @@ export function useListaCarrosAgregado(id: string) {
   };
 }
 
-const DEFINIR_MOTORISTA = gql`
+const ATUALIZAR_CARRO = gql`
   mutation UpdateCarro($updateCarroId: ID!, $data: CarroInput!) {
     updateCarro(id: $updateCarroId, data: $data) {
       id
+      placa
+      marca
+      modelo
+      cor
+      crlv
+      chassi
+      ano
     }
   }
 `;
 
+export function useAtualizarCarro() {
+  const [atualizar, { loading }] = useMutation(ATUALIZAR_CARRO);
+  return {
+    atualizarCarro: (id: string, data: DadosCarro) =>
+      atualizar({ variables: { updateCarroId: id, data } }),
+    loading,
+  };
+}
+
 export function useDefinirMotorista() {
-  const [atualizar, { data, loading, error }] = useMutation(DEFINIR_MOTORISTA);
+  const [atualizar, { data, loading, error }] = useMutation(ATUALIZAR_CARRO);
 
   const vincularMotorista = async (CarroId: string, motoristaId: number | null) => {
     return await atualizar({

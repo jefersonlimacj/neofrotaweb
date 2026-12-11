@@ -2,7 +2,7 @@ import { gql, useMutation } from "@apollo/client";
 import BaseTelas from "../../../componentes/baseTelas";
 import EditPerfil from "../../../componentes/editPerfil";
 import { useTema } from "../../../hooks/temaContext";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import Lottie from "lottie-react";
 import icativo from "../../../assets/animations/icativo.json";
 import icinativo from "../../../assets/animations/icinativo.json";
@@ -43,6 +43,8 @@ const CREATE_RELACAO = gql`
 
 function VerMotoristaConteudo() {
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const buscaAgregados = typeof state?.buscaAgregados === "string" ? state.buscaAgregados : "";
 
   const { Cor } = useTema();
 
@@ -83,7 +85,7 @@ function VerMotoristaConteudo() {
               backgroundColor: Cor.primaria + 30,
               cursor: "pointer",
             }}
-            onClick={() => navigate("/agregados")}
+            onClick={() => navigate({ pathname: "/agregados", search: buscaAgregados }, { replace: true })}
           >
             <p
               style={{

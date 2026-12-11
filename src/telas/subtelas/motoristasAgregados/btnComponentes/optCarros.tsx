@@ -3,6 +3,8 @@ import { useTema } from "../../../../hooks/temaContext";
 import { useEffect, useState } from "react";
 import {
   useCarroAtrelado,
+  useAtualizarCarro,
+  type DadosCarro,
   useCreateCarro,
   useDefinirMotorista,
   useListaCarrosAgregado,
@@ -89,10 +91,23 @@ const ModalNovoCarroStyled = styled.div<modalInterface>`
   z-index: 10;
 `;
 
+type CarroEditavel = Partial<DadosCarro> & { id: string };
+
 function ModalCarros({ open, setOpen }: { open: boolean; setOpen: any }) {
   const { motoristaId } = useParams();
   const [placaBusca, setPlacaBusca] = useState<string>("");
   const [addOpen, setAddOpen] = useState<boolean>(false);
+  const [carroEditando, setCarroEditando] = useState<CarroEditavel | null>(null);
+
+  function fecharFormulario() {
+    setAddOpen(false);
+    setCarroEditando(null);
+  }
+
+  function abrirEdicao(carro: CarroEditavel) {
+    setCarroEditando(carro);
+    setAddOpen(true);
+  }
   const Cor = useTema().Cor;
   const [proprietario, setProprietario] = useState<String>("");
 
@@ -140,14 +155,18 @@ function ModalCarros({ open, setOpen }: { open: boolean; setOpen: any }) {
       }}
       onClick={() => {
         setOpen(!open);
-        setAddOpen(false);
+        fecharFormulario();
       }}
     >
-      <ModalAddNovoCarro
+      <FormularioCarro
+        key={carroEditando ? `editar-${carroEditando.id}` : `novo-${addOpen}`}
         open={open}
         addOpen={addOpen}
-        setAddOpen={setAddOpen}
-        proprietario={proprietario}
+        carro={carroEditando}
+        fechar={fecharFormulario}
+        aoEditar={async () => {
+          await Promise.all([refetch(), refetchCarroAtrelado()]);
+        }}
       />
       <ModalNovoCarroStyled
         $corBase={Cor.base2}
@@ -177,7 +196,11 @@ function ModalCarros({ open, setOpen }: { open: boolean; setOpen: any }) {
             <BtnOptCarros
               $cor={Cor.primaria}
               onClick={() => {
-                setAddOpen(!addOpen);
+                if (addOpen && !carroEditando) fecharFormulario();
+                else {
+                  setCarroEditando(null);
+                  setAddOpen(true);
+                }
               }}
             >
               <p
@@ -209,7 +232,7 @@ function ModalCarros({ open, setOpen }: { open: boolean; setOpen: any }) {
           }}
         >
           {listaCarrosAgregado?.map((c: any) => {
-            return <LinhaCarro key={c.id} c={c} setOpen={setOpen} />;
+            return <LinhaCarro key={c.id} c={c} setOpen={setOpen} editar={() => abrirEdicao(c)} />;
           })}
         </div>
       </ModalNovoCarroStyled>
@@ -228,7 +251,7 @@ interface AddNovoProps {
 
 const AddNovoCarroStyled = styled.div<AddNovoProps>`
   width: 45%;
-  height: 190px;
+  min-height: 190px;
   background-color: ${({ $corBase }) => $corBase};
   border-radius: 22px 22px 0 0;
   margin-bottom: ${({ $addOpen }) => ($addOpen ? "-1px" : "-200px")};
@@ -249,16 +272,18 @@ const AddNovoCarroStyled = styled.div<AddNovoProps>`
   z-index: 9;
 `;
 
-function ModalAddNovoCarro({
+function FormularioCarro({
   open,
   addOpen,
-  setAddOpen,
-  proprietario,
+  carro,
+  fechar,
+  aoEditar,
 }: {
   open: boolean;
   addOpen: boolean;
-  setAddOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  proprietario: any;
+  carro: CarroEditavel | null;
+  fechar: () => void;
+  aoEditar: () => Promise<void>;
 }) {
   const Cor = useTema().Cor;
 
@@ -268,56 +293,55 @@ function ModalAddNovoCarro({
   const operadoraId = admin?.operadora.id;
   const { carros } = useMarcaModelos();
 
-  const [placa, setPlaca] = useState("");
-  const [marca, setMarca] = useState({ id: 0, nome: "" });
-  const [modelo, setModelo] = useState({
-    id: 0,
-    nome: "",
-    marcaId: { id: 0, nome: "" },
-  });
-  const [cor, setCor] = useState("");
-  const [crlv, setCrlv] = useState("");
-  const [chassi, setChassi] = useState("");
-  const [ano, setAno] = useState("");
+  const [placa, setPlaca] = useState(carro?.placa ?? "");
+  const [marca, setMarca] = useState(carro?.marca ?? "");
+  const [modelo, setModelo] = useState(carro?.modelo ?? "");
+  const [cor, setCor] = useState(carro?.cor ?? "");
+  const [crlv, setCrlv] = useState(carro?.crlv ?? "");
+  const [chassi, setChassi] = useState(carro?.chassi ?? "");
+  const [ano, setAno] = useState(carro?.ano ?? "");
+  const [mensagem, setMensagem] = useState("");
 
-  const modelos = carros?.modelos.filter(
-    (modelo: any) => modelo.marcaId.id == marca.id,
-  );
+  const marcas: { id: string; nome: string }[] = carros?.marcas ?? [];
+  const modelos: { id: string; nome: string; marcaId: { nome: string } }[] =
+    carros?.modelos?.filter((item: { marcaId: { nome: string } }) => item.marcaId.nome === marca) ?? [];
+  const cores = ["preto", "branco", "cinza", "vermelho", "azul", "outro"];
+  const { criar, loading: criando } = useCreateCarro();
+  const { atualizarCarro, loading: atualizando } = useAtualizarCarro();
+  const loading = criando || atualizando;
 
-  useEffect(() => {
-    setPlaca("");
-    setMarca({ id: 0, nome: "" });
-    setModelo({
-      id: 0,
-      nome: "",
-      marcaId: { id: 0, nome: "" },
-    });
-    setCor("");
-    setCrlv("");
-    setChassi("");
-    setAno("");
-  }, [addOpen]);
+  async function salvarCarro() {
+    if (loading) return;
+    setMensagem("");
+    const dados = { placa, marca, modelo, cor, crlv, chassi, ano };
+    if (!marca || !modelo || !placa.trim()) {
+      setMensagem("Informe marca, modelo e placa.");
+      return;
+    }
 
-  const { criar, loading } = useCreateCarro();
+    try {
+      if (carro) {
+        await atualizarCarro(carro.id, dados);
+      } else {
+        await criar({
+          ...dados,
+          agregadoId: motoristaId ? Number(motoristaId) : 0,
+          operadoraId: operadoraId ? Number(operadoraId) : null,
+        });
+      }
+    } catch (erro) {
+      setMensagem(erro instanceof Error ? erro.message : "Não foi possível salvar o carro.");
+      return;
+    }
 
-  const NovoCarro = {
-    placa,
-    cor,
-    crlv,
-    chassi,
-    ano,
-    marca: marca.nome,
-    modelo: modelo.nome,
-    agregadoId: motoristaId ? Number(motoristaId) : 0,
-    operadoraId: operadoraId ? Number(operadoraId) : null,
-  };
-
-  const { refetch: RefreshLista } = useListaRelacaoByFunc(String(proprietario));
-
-  async function CriarNovoCarro() {
-    await criar(NovoCarro as any);
-    setAddOpen(false);
-    RefreshLista();
+    fechar();
+    if (carro) {
+      try {
+        await aoEditar();
+      } catch {
+        window.alert("Carro salvo. Reabra as opções para atualizar a lista.");
+      }
+    }
   }
   return (
     <AddNovoCarroStyled
@@ -328,6 +352,7 @@ function ModalAddNovoCarro({
       $corPrimaria={Cor.primaria}
       $modal={open}
       $addOpen={addOpen}
+      inert={!open || !addOpen}
     >
       <div
         style={{
@@ -348,17 +373,22 @@ function ModalAddNovoCarro({
             borderRadius: 22,
             color: Cor.texto1,
           }}
-          onChange={(e) => setMarca(JSON.parse(e.target.value))}
-          defaultValue=""
+          aria-label="Marca"
+          value={marca}
+          onChange={(e) => {
+            setMarca(e.target.value);
+            setModelo("");
+          }}
         >
           <option style={{ backgroundColor: Cor.base }} value="" disabled>
             Marca
           </option>
-          {carros?.marcas?.map((marca: any) => {
+          {marca && !marcas.some((item) => item.nome === marca) && <option value={marca}>{marca}</option>}
+          {marcas.map((marca) => {
             return (
               <option
                 key={marca.id}
-                value={JSON.stringify(marca)}
+                value={marca.nome}
                 style={{ backgroundColor: Cor.base }}
               >
                 {marca.nome}
@@ -377,17 +407,19 @@ function ModalAddNovoCarro({
             borderRadius: 22,
             color: Cor.texto1,
           }}
-          defaultValue=""
-          onChange={(e) => setModelo(JSON.parse(e.target.value))}
+          aria-label="Modelo"
+          value={modelo}
+          onChange={(e) => setModelo(e.target.value)}
         >
           <option style={{ backgroundColor: Cor.base }} value="" disabled>
             Modelo
           </option>
-          {modelos?.map((modelo: any) => {
+          {modelo && !modelos.some((item) => item.nome === modelo) && <option value={modelo}>{modelo}</option>}
+          {modelos.map((modelo) => {
             return (
               <option
                 key={modelo.id}
-                value={JSON.stringify(modelo)}
+                value={modelo.nome}
                 style={{ backgroundColor: Cor.base, borderRadius: 22 }}
               >
                 {modelo.nome}
@@ -422,12 +454,14 @@ function ModalAddNovoCarro({
             borderRadius: 22,
             color: Cor.texto1,
           }}
-          defaultValue=""
+          aria-label="Cor"
+          value={cor}
           onChange={(e) => setCor(e.target.value)}
         >
           <option value="" disabled>
             Cor
           </option>
+          {cor && !cores.includes(cor) && <option value={cor}>{cor}</option>}
           <option value={"preto"} style={{ backgroundColor: Cor.base }}>
             Preto
           </option>
@@ -493,13 +527,13 @@ function ModalAddNovoCarro({
         >
           save
         </strong>
-        <p style={{ color: Cor.texto1 }}>Adicionar Novo Carro</p>
-        <BtnOptCarros
-          $cor={Cor.primaria}
-          onClick={() => {
-            CriarNovoCarro();
-          }}
-        >
+        <p style={{ color: Cor.texto1 }}>{carro ? "Editar Carro" : "Adicionar Novo Carro"}</p>
+        {carro && (
+          <BtnOptCarros type="button" $cor={Cor.texto2} disabled={loading} onClick={fechar}>
+            Cancelar
+          </BtnOptCarros>
+        )}
+        <BtnOptCarros type="button" $cor={Cor.primaria} disabled={loading} onClick={() => void salvarCarro()}>
           {loading ? (
             <CircularProgress
               size={15}
@@ -512,6 +546,7 @@ function ModalAddNovoCarro({
           )}
         </BtnOptCarros>
       </div>
+      {mensagem && <p role="alert" style={{ fontSize: 12, color: Cor.atencao }}>{mensagem}</p>}
     </AddNovoCarroStyled>
   );
 }
@@ -573,7 +608,9 @@ interface LinhaCarroProps {
 
 const LinhaCarroStyled = styled.div<LinhaCarroProps>`
   width: 100%;
-  height: 100px;
+  height: 126px;
+  flex-shrink: 0;
+  box-sizing: border-box;
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -597,7 +634,8 @@ interface BtnProps {
 }
 
 const BtnSave = styled.div<BtnProps>`
-  height: 50%;
+  min-height: 0;
+  box-sizing: border-box;
   width: 100%;
   background-color: ${({ $cor }) => $cor}30;
   border-radius: 5px 18px 0 0;
@@ -614,14 +652,15 @@ const BtnSave = styled.div<BtnProps>`
   }
 `;
 const BtnDelete = styled.div<BtnProps>`
-  height: 50%;
+  min-height: 0;
+  box-sizing: border-box;
   width: 100%;
   background-color: ${({ $cor }) => $cor}30;
   color: ${({ $cor }) => $cor};
-  border-bottom: 1px solid ${({ $cor }) => $cor}50;
+  border-bottom: 1px solid transparent;
   border-left: 1px solid ${({ $cor }) => $cor}50;
   border-right: 1px solid ${({ $cor }) => $cor}50;
-  border-radius: 0 0 18px 5px;
+  border-radius: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -632,7 +671,17 @@ const BtnDelete = styled.div<BtnProps>`
   }
 `;
 
-function LinhaCarro({ c, setOpen }: { c: any; setOpen: any }) {
+const BtnEditarCarro = styled(BtnSave).attrs({ as: "button", type: "button" })`
+  border: 1px solid ${({ $cor }) => $cor}50;
+  border-top-color: transparent;
+  border-radius: 0 0 18px 5px;
+  padding: 4px;
+  line-height: 1;
+  color: ${({ $cor }) => $cor};
+  cursor: pointer;
+`;
+
+function LinhaCarro({ c, setOpen, editar }: { c: any; setOpen: any; editar: () => void }) {
   const { motoristaId } = useParams();
   const Cor = useTema().Cor;
 
@@ -721,7 +770,7 @@ function LinhaCarro({ c, setOpen }: { c: any; setOpen: any }) {
             alignItems: "center",
           }}
         >
-          <p style={{ color: Cor.texto2, fontSize: 12 }}>Motorista Atrelado:</p>
+          <p style={{ color: Cor.texto2, fontSize: 12 }}>Motorista Vinculado:</p>
           <p style={{ color: Cor.texto1 }}>{c?.motoristaId?.nome}</p>
         </div>
       ) : (
@@ -739,9 +788,9 @@ function LinhaCarro({ c, setOpen }: { c: any; setOpen: any }) {
           }}
         >
           <p style={{ color: Cor.texto2 + 90, fontSize: 12 }}>
-            Motorista Atrelado:{" "}
+            Motorista Vinculado:{" "}
           </p>
-          <p style={{ color: Cor.texto2 + 99 }}>Sem Motorista Atrelado</p>
+          <p style={{ color: Cor.texto2 + 99 }}>Sem Motorista Vinculado</p>
         </div>
       )}
 
@@ -749,24 +798,25 @@ function LinhaCarro({ c, setOpen }: { c: any; setOpen: any }) {
         style={{
           width: "8%",
           height: "100%",
-          display: "flex",
-          flexDirection: "column",
+          display: "grid",
+          gridTemplateRows: "repeat(3, minmax(0, 1fr))",
         }}
       >
-        <BtnSave $cor={Cor.primaria} onClick={() => vincularMotoristafunc()}>
+        <BtnSave $cor={Cor.secundaria} title="Vincular" onClick={() => vincularMotoristafunc()}>
           <p
             style={{
               fontFamily: "Icone",
               fontSize: 22,
-              color: Cor.primaria,
+              color: Cor.secundaria,
               userSelect: "none",
             }}
           >
-            check
+            link
           </p>
         </BtnSave>
         <BtnDelete
           $cor={Cor.atencao}
+          title="Desvincular"
           onClick={() => desvincularMotoristafunc()}
         >
           <p
@@ -776,9 +826,12 @@ function LinhaCarro({ c, setOpen }: { c: any; setOpen: any }) {
               userSelect: "none",
             }}
           >
-            delete
+            link_off
           </p>
         </BtnDelete>
+        <BtnEditarCarro $cor={Cor.primaria} title="Editar" aria-label="Editar carro" onClick={editar}>
+          <span style={{ fontFamily: "Icone", fontSize: 22 }}>edit</span>
+        </BtnEditarCarro>
       </div>
     </LinhaCarroStyled>
   );

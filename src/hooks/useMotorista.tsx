@@ -22,7 +22,7 @@ const GET_MOTORISTAS = gql`
   }
 `;
 
-export function useMotorista(motoristasOperadoraId: any) {
+export function useMotorista(motoristasOperadoraId: any, somenteDisponiveis = false) {
   const { data, loading, error, refetch } = useQuery(GET_MOTORISTAS, {
     variables: {
       motoristasOperadoraId,
@@ -34,7 +34,11 @@ export function useMotorista(motoristasOperadoraId: any) {
     fetchPolicy: "cache-and-network",
   });
   return {
-    listaMotoristas: data?.motoristasOperadora,
+    listaMotoristas: somenteDisponiveis
+      ? data?.motoristasOperadora?.filter((motorista: { tipoMotorista?: string; statusMotorista?: boolean | null } | null) =>
+          motorista && motorista.tipoMotorista !== "Excluido" && motorista.statusMotorista !== false,
+        )
+      : data?.motoristasOperadora,
     loading,
     error,
     refetch: refetch || Promise.resolve(),

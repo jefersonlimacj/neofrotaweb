@@ -1,14 +1,9 @@
 import type { TDocumentDefinitions, Content } from "pdfmake/interfaces";
-import * as pdfMake from "pdfmake/build/pdfmake";
-import * as pdfFonts from "pdfmake/build/vfs_fonts";
+import pdfMake from "pdfmake/build/pdfmake";
+import pdfFonts from "pdfmake/build/vfs_fonts";
 import logoNeoFrota from "../assets/image/Logo-NeoFrotaW.png";
 
-// Correção segura para fontes
-(pdfMake as any).vfs =
-  (pdfFonts as any).pdfMake?.vfs ||
-  (pdfFonts as any).vfs ||
-  (pdfFonts as any).default?.pdfMake?.vfs ||
-  (pdfFonts as any).default?.vfs;
+pdfMake.addVirtualFileSystem(pdfFonts);
 
 const formatarMoeda = (valor: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(

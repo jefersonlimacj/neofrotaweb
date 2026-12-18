@@ -1,4 +1,5 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import Painel from "./telas/painel/Painel";
 import PrivateRoute from "./hooks/rotasPrivadas";
 import Login from "./telas/login";
 import Home from "./telas/home";
@@ -39,6 +40,8 @@ function App() {
       <div>
         <BrowserRouter>
           <Routes>
+            <Route path="/paniel/*" element={<Navigate to="/painel" replace />} />
+            <Route path="/painel/*" element={<Painel />} />
             <Route path="/login" element={<Login />} />
             <Route path="/politica-de-privacidade" element={<PoliticaPrivacidadeMotorista/>}/>
             <Route path="/download-extrato/:token" element={<BaixarPDFExtradoMotorista/>}/>

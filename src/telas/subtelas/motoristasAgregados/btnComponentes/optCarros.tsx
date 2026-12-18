@@ -291,7 +291,7 @@ function FormularioCarro({
   const admin = useAdminLogado();
 
   const operadoraId = admin?.operadora.id;
-  const { carros } = useMarcaModelos();
+  const { carros, loading: carregandoCatalogo, error: erroCatalogo } = useMarcaModelos(open && addOpen);
 
   const [placa, setPlaca] = useState(carro?.placa ?? "");
   const [marca, setMarca] = useState(carro?.marca ?? "");
@@ -302,9 +302,12 @@ function FormularioCarro({
   const [ano, setAno] = useState(carro?.ano ?? "");
   const [mensagem, setMensagem] = useState("");
 
-  const marcas: { id: string; nome: string }[] = carros?.marcas ?? [];
-  const modelos: { id: string; nome: string; marcaId: { nome: string } }[] =
-    carros?.modelos?.filter((item: { marcaId: { nome: string } }) => item.marcaId.nome === marca) ?? [];
+  const marcas: { id: string; nome: string }[] = [...(carros?.marcas ?? [])];
+  marcas.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  const modelos: { id: string; nome: string; marcaId: { nome: string } | null }[] = carros?.modelos ?? [];
+  const modelosDaMarca = modelos
+    .filter((item) => item.marcaId?.nome === marca)
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   const cores = ["preto", "branco", "cinza", "vermelho", "azul", "outro"];
   const { criar, loading: criando } = useCreateCarro();
   const { atualizarCarro, loading: atualizando } = useAtualizarCarro();
@@ -374,6 +377,7 @@ function FormularioCarro({
             color: Cor.texto1,
           }}
           aria-label="Marca"
+          disabled={carregandoCatalogo}
           value={marca}
           onChange={(e) => {
             setMarca(e.target.value);
@@ -381,7 +385,7 @@ function FormularioCarro({
           }}
         >
           <option style={{ backgroundColor: Cor.base }} value="" disabled>
-            Marca
+            {carregandoCatalogo ? "Carregando marcas…" : "Marca"}
           </option>
           {marca && !marcas.some((item) => item.nome === marca) && <option value={marca}>{marca}</option>}
           {marcas.map((marca) => {
@@ -408,14 +412,15 @@ function FormularioCarro({
             color: Cor.texto1,
           }}
           aria-label="Modelo"
+          disabled={carregandoCatalogo}
           value={modelo}
           onChange={(e) => setModelo(e.target.value)}
         >
           <option style={{ backgroundColor: Cor.base }} value="" disabled>
             Modelo
           </option>
-          {modelo && !modelos.some((item) => item.nome === modelo) && <option value={modelo}>{modelo}</option>}
-          {modelos.map((modelo) => {
+          {modelo && !modelosDaMarca.some((item) => item.nome === modelo) && <option value={modelo}>{modelo}</option>}
+          {modelosDaMarca.map((modelo) => {
             return (
               <option
                 key={modelo.id}
@@ -428,6 +433,11 @@ function FormularioCarro({
           })}
         </select>
       </div>
+      {erroCatalogo && (
+        <p role="alert" style={{ color: Cor.texto1 }}>
+          Não foi possível carregar marcas e modelos. Reabra o formulário para tentar novamente.
+        </p>
+      )}
       <div
         style={{
           width: "100%",

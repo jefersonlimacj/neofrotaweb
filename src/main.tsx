@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import App from "./App.tsx";
+import { apiUrl } from "./apiUrl";
 import { TemaProvider } from "./hooks/temaContext.tsx";
 import {
   ApolloProvider,
@@ -14,8 +15,7 @@ import { registerSW } from 'virtual:pwa-register'
 registerSW({ immediate: true })
 
 const httpLink = new HttpLink({
-  // uri: 'http://localhost:4000/graphql',
-  uri: "https://api.neofrota.com/graphql",
+  uri: apiUrl,
   credentials: "include",
 });
 

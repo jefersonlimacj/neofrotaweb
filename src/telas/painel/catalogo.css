@@ -1,0 +1,25 @@
+.nfCatalogo a {display:inline-block;color:#125494;margin-top:10px;font-size:14px;text-underline-offset:4px}
+.nfCatalogo .nfBorda {border:1px solid #bccddd;background:white;min-height:46px}
+.nfCatalogo .nfAcoes {gap:8px;flex-wrap:wrap}
+.nfCatalogo .nfAcoes button {padding-inline:12px;font-size:14px}
+.nfFiltros,.nfGaleria article {border:1px solid var(--linha);border-radius:16px;background:white;overflow:hidden}
+.nfFiltros {display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr auto;gap:14px;align-items:end;margin:26px 0 15px;padding:18px}
+.nfFiltros label {min-width:0}
+.nfCatalogo select {display:block;width:100%;min-width:0;border:1px solid #cdd8e5;border-radius:9px;font:inherit;font-size:15px;font-weight:400;color:#183758;background:white;padding:0 10px;margin-top:8px;height:47px}
+.nfCatalogo select:focus-visible {outline:3px solid var(--laranja)}
+.nfCatalogo [role=status] {color:#08674b;background:#ddf6ee;border-radius:10px;padding:14px;margin:12px 0}
+.nfCatalogo>header strong {margin:14px 0}
+.nfGaleria {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:18px;margin-top:12px}
+.nfGaleria article>div+div {padding:16px 18px 10px}
+.nfGaleria h2 {font-size:20px;margin:4px 0 8px;overflow-wrap:anywhere}
+.nfGaleria small {text-transform:uppercase;overflow-wrap:anywhere}
+.nfGaleria footer {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;border-top:1px solid #edf1f6;padding-top:6px;min-height:44px}
+.nfGaleria footer button {font-size:14px;color:#125494;padding:9px 5px}
+.nfGaleria footer span {font-weight:500}
+.nfFoto {aspect-ratio:16/9;display:grid;place-items:center;position:relative;background:linear-gradient(165deg,#f8fafc,#e6edf5);overflow:hidden}
+.nfCatalogo .nfFoto img {width:100%;height:100%;max-height:none;position:absolute;inset:0;object-fit:contain}
+.nfSemFoto {display:grid;gap:8px;justify-items:center;color:#526b86;font-size:14px}
+.nfSemFoto i {font-size:32px}
+.nfCatalogo dialog .nfFoto {border-radius:10px}
+@media(max-width:1150px){.nfFiltros {grid-template-columns:1fr 1fr}.nfFiltros button {grid-column:1/-1;padding:4px}}
+@media(max-width:480px){.nfFiltros {padding:12px;gap:10px}.nfCatalogo .nfAcoes button {padding-inline:8px}.nfCatalogo dialog {padding:20px}}

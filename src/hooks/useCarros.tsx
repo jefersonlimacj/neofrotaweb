@@ -100,8 +100,11 @@ const GET_MARCAS_MODELOS = gql`
   }
 `;
 
-export function useMarcaModelos() {
-  const { data, loading, error } = useQuery(GET_MARCAS_MODELOS);
+export function useMarcaModelos(formularioAberto: boolean) {
+  const { data, loading, error } = useQuery(GET_MARCAS_MODELOS, {
+    skip: !formularioAberto,
+    fetchPolicy: "network-only",
+  });
   return {
     carros: data,
     loading,

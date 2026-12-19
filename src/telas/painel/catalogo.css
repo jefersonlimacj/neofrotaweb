@@ -9,7 +9,9 @@
 .nfCatalogo select:focus-visible {outline:3px solid var(--laranja)}
 .nfCatalogo [role=status] {color:#08674b;background:#ddf6ee;border-radius:10px;padding:14px;margin:12px 0}
 .nfCatalogo>header strong {margin:14px 0}
-.nfGaleria {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:18px;margin-top:12px}
+.nfGaleria {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-top:12px}
+@media(max-width:900px){.nfGaleria {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.nfGaleria {grid-template-columns:1fr}}
 .nfGaleria article>div+div {padding:16px 18px 10px}
 .nfGaleria h2 {font-size:20px;margin:4px 0 8px;overflow-wrap:anywhere}
 .nfGaleria small {text-transform:uppercase;overflow-wrap:anywhere}

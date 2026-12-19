@@ -7,7 +7,7 @@ import "./catalogo.css";
 
 const consulta = gql`
   query CatalogoPainel {
-    catalogoCarros { cores marcas { id nome modelos { id nome pasta } } }
+    catalogoCarros { cores marcas { id nome modelos { id nome pasta fotosPorCor { cor versao } } } }
   }
 `;
 const novaMarca = gql`
@@ -18,7 +18,7 @@ const novoModelo = gql`
     cadastrarModelo(marcaId: $marcaId, nome: $nome) { id nome }
   }
 `;
-type Modelo = { id: string; nome: string; pasta: string | null };
+type Modelo = { id: string; nome: string; pasta: string | null; fotosPorCor: { cor: string; versao: number }[] };
 type Marca = { id: string; nome: string; modelos: Modelo[] };
 type Dados = { catalogoCarros: { marcas: Marca[]; cores: string[] } };
 type Foto = { modelo: Modelo; marca: string; cor: string };
@@ -26,10 +26,10 @@ type Props = { token: string; owner: boolean; sair: () => void };
 const normalizar = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/_/g," ");
 const titulo = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const chave = (f: Foto) => f.modelo.id + "-" + f.cor;
-const urlFoto = (f: Foto, versao?: number) =>
+const urlFoto = (f: Foto, versao = f.modelo.fotosPorCor.find(item => item.cor === f.cor)?.versao) =>
   "https://cdn.neofrota.com/storage/v1/object/public/neofrotabkt/carros/" +
   f.modelo.pasta + "/" + f.cor + ".png" + (versao ? "?v=" + versao : "");
-const limite = 12;
+const limite = 40;
 
 function Imagem({ foto, versao }: { foto: Foto; versao?: number }) {
   const [falhou, falhar] = useState(false);
@@ -103,6 +103,7 @@ export function Catalogo({ token, owner, sair }: Props) {
         if (!resp.ok || !resultado?.versao) return alertar(resultado?.erro || "Falha no envio. Confira a conexão e o limite de tamanho do servidor.");
         setVersoes(antes => ({ ...antes, [chave(foto)]: resultado.versao }));
         informar("Foto publicada · " + descricao);
+        void refetch().catch(() => informar("Foto publicada. Recarregue o catálogo para atualizar as cores."));
       } else {
         const nome = String(campos.get("nome") || "").trim();
         const marcaId = String(campos.get("marcaId") || "");
@@ -130,9 +131,10 @@ export function Catalogo({ token, owner, sair }: Props) {
     .flatMap(m => m.modelos.map(item => ({ modelo: item, marca: m.nome, marcaId: m.id })));
   const resultados = modelos.filter(m => (!modelo || modelo === m.modelo.id) &&
     normalizar(m.marca + " " + m.modelo.nome).includes(normalizar(busca.trim())));
-  const fotos = resultados.flatMap(m => (cor ? [cor] : cores.slice(0,6)).map(c => ({ ...m, cor: c })));
-  const paginas = Math.ceil(fotos.length / limite);
+  const fotos = resultados.flatMap(m => (cor ? [cor] : m.modelo.fotosPorCor.map(item => item.cor)).map(c => ({ ...m, cor: c })));
+  const paginas = marca ? 1 : Math.ceil(fotos.length / limite);
   const atual = Math.min(pagina, Math.max(0, paginas - 1));
+  const fotosVisiveis = marca ? fotos : fotos.slice(atual * limite, (atual + 1) * limite);
   const opcoes = marcas.map(m => <option key={m.id} value={m.id}>{m.nome}</option>);
   const paginar = (n: number) => {
     setPagina(n);
@@ -158,7 +160,7 @@ export function Catalogo({ token, owner, sair }: Props) {
         {modelos.map(m => <option key={m.modelo.id} value={m.modelo.id}>{marca ? "" : m.marca + " · "}{m.modelo.nome}</option>)}
       </select></label>
       <label>Cor<select value={cor} onChange={e => { setCor(e.target.value); setPagina(0); }}>
-        <option value="">6 cores principais</option>
+        <option value="">Cores Existentes</option>
         {cores.map(c => <option key={c} value={c}>{titulo(c)}</option>)}
       </select></label>
       <button onClick={limpar}>Limpar</button>
@@ -171,12 +173,14 @@ export function Catalogo({ token, owner, sair }: Props) {
         <button disabled={atual + 1 >= paginas} onClick={() => paginar(atual + 1)}>Próxima</button>
       </div>}
     </header>
-    {!fotos.length && <p>{marca && !modelos.length ? "Esta marca ainda não possui modelos." : "Nenhum modelo encontrado com esses filtros."}</p>}
-    <div className="nfGaleria">{fotos.slice(atual * limite, (atual + 1) * limite).map(f => (
+    {!resultados.length && <p>{marca && !modelos.length ? "Esta marca ainda não possui modelos." : "Nenhum modelo encontrado com esses filtros."}</p>}
+    {!!resultados.length && !fotos.length && <p>Nenhuma foto disponível para os modelos selecionados.
+      {owner && " Selecione uma cor para enviar uma foto."}</p>}
+    <div className="nfGaleria">{fotosVisiveis.map(f => (
       <article key={chave(f)}>
         <div className="nfFoto"><Imagem foto={f} versao={versoes[chave(f)]} key={versoes[chave(f)]}/></div>
         <div><small>{f.marca}</small><h2>{f.modelo.nome}</h2>
-          <footer><span>{titulo(f.cor)}</span>{owner && <button disabled={!f.modelo.pasta}
+          <footer><span>{titulo(f.cor)}</span>{owner && cores.includes(f.cor) && <button disabled={!f.modelo.pasta}
             onClick={() => abrir(f)} aria-label={["Atualizar foto", f.marca, f.modelo.nome, f.cor].join(" ")}>
             <i aria-hidden="true">add_photo_alternate</i>Atualizar foto</button>}</footer>
         </div>

@@ -16,6 +16,11 @@ import CircularProgress from "@mui/material/CircularProgress";
 import { useListaRelacaoByFunc } from "../../../../hooks/useRelacaoMotoristas";
 import { useMotoristaId } from "../../../../hooks/useMotorista";
 
+const cores = [
+  "branco", "preto", "cinza", "azul", "vermelho", "outro", "prata", "verde",
+  "amarelo", "bege", "marrom", "laranja", "roxo", "rosa", "dourado", "vinho", "grafite",
+];
+
 interface BtnOptCarrosProps {
   $cor: string;
 }
@@ -71,8 +76,12 @@ interface modalInterface {
   $modal: boolean;
 }
 
+const larguraModal = "min(940px, calc(100% - 32px))";
+
 const ModalNovoCarroStyled = styled.div<modalInterface>`
-  width: 50%;
+  width: ${larguraModal};
+  box-sizing: border-box;
+  flex-shrink: 0;
   background-color: ${({ $corBase }) => $corBase};
   border-radius: 22px;
   display: flex;
@@ -144,8 +153,9 @@ function ModalCarros({ open, setOpen }: { open: boolean; setOpen: any }) {
         backgroundColor: Cor.base + 99,
         backdropFilter: "blur(2.5px)",
         position: "absolute",
-        justifyContent: "center",
+        justifyContent: "safe center",
         alignItems: "center",
+        overflowY: "auto",
         zIndex: 10,
         top: 0,
         left: 0,
@@ -250,19 +260,21 @@ interface AddNovoProps {
 }
 
 const AddNovoCarroStyled = styled.div<AddNovoProps>`
-  width: 45%;
-  min-height: 190px;
+  width: ${larguraModal};
+  box-sizing: border-box;
+  flex-shrink: 0;
   background-color: ${({ $corBase }) => $corBase};
-  border-radius: 22px 22px 0 0;
-  margin-bottom: ${({ $addOpen }) => ($addOpen ? "-1px" : "-200px")};
-  positon: absolute;
-  display: flex;
-  opacity: ${({ $modal }) => ($modal ? 1 : 0)};
-  flex-direction: column;
-  justify-content: flex-start;
-  align-items: center;
-  padding: 10px;
-  gap: 10px;
+  border-radius: 22px;
+  margin-bottom: 10px;
+  display: ${({ $addOpen }) => ($addOpen ? "grid" : "none")};
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  padding: 14px;
+  gap: 16px;
+  @media (max-width: 760px) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 140px auto;
+    gap: 12px;
+  }
   border: 1px solid ${({ $corTexto1 }) => $corTexto1 + 50};
   box-shadow: ${({ $sombra }) => $sombra};
   transform: ${({ $modal }) => ($modal ? "scale(1)" : "scale(0.6)")};
@@ -271,6 +283,48 @@ const AddNovoCarroStyled = styled.div<AddNovoProps>`
   transition: all 0.5s ease-in-out;
   z-index: 9;
 `;
+
+const CamposCarro = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  & > div > div, select, input { min-width: 0; }
+  & > div:last-of-type { flex-wrap: wrap; }
+  @media (max-width: 520px) {
+    & > div:not(:last-of-type) {
+      flex-wrap: wrap;
+      > * { flex: 1 1 130px; }
+    }
+  }
+`;
+
+function urlCarro(marca: string, modelo: string, cor: string) {
+  const slug = (texto: string) => texto.trim().normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, "_");
+  const pasta = (slug(marca) + "/" + slug(modelo))
+    .replace(/^byd\/dolphinmini$/, "byd/dolphin_mini")
+    .replace(/^chevrolet\/onixplus$/, "chevrolet/onix_plus")
+    .replace(/^gelly\/ex5_eletrico$/, "geely/ex5_eletrico");
+  return "https://cdn.neofrota.com/storage/v1/object/public/neofrotabkt/carros/" +
+    pasta + "/" + slug(cor) + ".png";
+}
+
+function PreviaCarro({ url, descricao }: { url: string; descricao: string }) {
+  const [falhou, setFalhou] = useState(false);
+  return (
+    <div style={{
+      display: "grid", padding: 8, textAlign: "center", minWidth: 0,
+      gridTemplate: "minmax(0, 1fr) / minmax(0, 1fr)", placeItems: "center",
+      borderRadius: 14, background: "linear-gradient(#f8fafc, #e6edf5)",
+      color: "#42566b", fontSize: 14,
+    }}>
+      {!url ? <span>Selecione a marca e o modelo para ver a prévia</span> :
+        falhou ? <span role="status">Foto indisponível para esta cor</span> :
+        <img src={url} alt={descricao} onError={() => setFalhou(true)}
+          style={{ width: "100%", height: "100%", minHeight: 0, minWidth: 0, objectFit: "contain" }} />}
+    </div>
+  );
+}
 
 function FormularioCarro({
   open,
@@ -296,7 +350,8 @@ function FormularioCarro({
   const [placa, setPlaca] = useState(carro?.placa ?? "");
   const [marca, setMarca] = useState(carro?.marca ?? "");
   const [modelo, setModelo] = useState(carro?.modelo ?? "");
-  const [cor, setCor] = useState(carro?.cor ?? "");
+  const [cor, setCor] = useState(carro ? carro.cor ?? "" : "branco");
+  const previa = marca && modelo && cor ? urlCarro(marca, modelo, cor) : "";
   const [crlv, setCrlv] = useState(carro?.crlv ?? "");
   const [chassi, setChassi] = useState(carro?.chassi ?? "");
   const [ano, setAno] = useState(carro?.ano ?? "");
@@ -308,7 +363,6 @@ function FormularioCarro({
   const modelosDaMarca = modelos
     .filter((item) => item.marcaId?.nome === marca)
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-  const cores = ["preto", "branco", "cinza", "vermelho", "azul", "outro"];
   const { criar, loading: criando } = useCreateCarro();
   const { atualizarCarro, loading: atualizando } = useAtualizarCarro();
   const loading = criando || atualizando;
@@ -357,206 +411,198 @@ function FormularioCarro({
       $addOpen={addOpen}
       inert={!open || !addOpen}
     >
-      <div
-        style={{
-          width: "100%",
-          display: "flex",
-          flexDirection: "row",
-          gap: 10,
-        }}
-      >
-        <select
-          style={{
-            width: "50%",
-            appearance: "none",
-            outline: "none",
-            border: "none",
-            padding: 10,
-            backgroundColor: Cor.texto2 + 20,
-            borderRadius: 22,
-            color: Cor.texto1,
-          }}
-          aria-label="Marca"
-          disabled={carregandoCatalogo}
-          value={marca}
-          onChange={(e) => {
-            setMarca(e.target.value);
-            setModelo("");
-          }}
-        >
-          <option style={{ backgroundColor: Cor.base }} value="" disabled>
-            {carregandoCatalogo ? "Carregando marcas…" : "Marca"}
-          </option>
-          {marca && !marcas.some((item) => item.nome === marca) && <option value={marca}>{marca}</option>}
-          {marcas.map((marca) => {
-            return (
-              <option
-                key={marca.id}
-                value={marca.nome}
-                style={{ backgroundColor: Cor.base }}
-              >
-                {marca.nome}
-              </option>
-            );
-          })}
-        </select>
-        <select
-          style={{
-            width: "50%",
-            appearance: "none",
-            outline: "none",
-            border: "none",
-            padding: 10,
-            backgroundColor: Cor.texto2 + 20,
-            borderRadius: 22,
-            color: Cor.texto1,
-          }}
-          aria-label="Modelo"
-          disabled={carregandoCatalogo}
-          value={modelo}
-          onChange={(e) => setModelo(e.target.value)}
-        >
-          <option style={{ backgroundColor: Cor.base }} value="" disabled>
-            Modelo
-          </option>
-          {modelo && !modelosDaMarca.some((item) => item.nome === modelo) && <option value={modelo}>{modelo}</option>}
-          {modelosDaMarca.map((modelo) => {
-            return (
-              <option
-                key={modelo.id}
-                value={modelo.nome}
-                style={{ backgroundColor: Cor.base, borderRadius: 22 }}
-              >
-                {modelo.nome}
-              </option>
-            );
-          })}
-        </select>
-      </div>
-      {erroCatalogo && (
-        <p role="alert" style={{ color: Cor.texto1 }}>
-          Não foi possível carregar marcas e modelos. Reabra o formulário para tentar novamente.
-        </p>
+      {open && addOpen && (
+        <PreviaCarro key={previa} url={previa} descricao={`${marca} ${modelo} · ${cor}`} />
       )}
-      <div
-        style={{
-          width: "100%",
-          display: "flex",
-          flexDirection: "row",
-          gap: 10,
-        }}
-      >
-        <TextoEntrada
-          placeholder="Placa do Carro"
-          type="text"
-          largura="32%"
-          onChange={(e) => setPlaca(formatPlaca(e.target.value))}
-          value={placa}
-        />
-        <select
+      <CamposCarro>
+        <div
           style={{
-            width: "32%",
-            appearance: "none",
-            outline: "none",
-            border: "none",
-            padding: 10,
-            backgroundColor: Cor.texto2 + 20,
-            borderRadius: 22,
-            color: Cor.texto1,
+            width: "100%",
+            display: "flex",
+            flexDirection: "row",
+            gap: 10,
           }}
-          aria-label="Cor"
-          value={cor}
-          onChange={(e) => setCor(e.target.value)}
         >
-          <option value="" disabled>
-            Cor
-          </option>
-          {cor && !cores.includes(cor) && <option value={cor}>{cor}</option>}
-          <option value={"preto"} style={{ backgroundColor: Cor.base }}>
-            Preto
-          </option>
-          <option value={"branco"} style={{ backgroundColor: Cor.base }}>
-            Branco
-          </option>
-          <option value={"cinza"} style={{ backgroundColor: Cor.base }}>
-            Cinza
-          </option>
-          <option value={"vermelho"} style={{ backgroundColor: Cor.base }}>
-            Vermelho
-          </option>
-          <option value={"azul"} style={{ backgroundColor: Cor.base }}>
-            Azul
-          </option>
-          <option value={"outro"} style={{ backgroundColor: Cor.base }}>
-            Outro
-          </option>
-        </select>
-        <TextoEntrada
-          placeholder="Ano Fabricacao"
-          type="number"
-          largura="32%"
-          onChange={(e) => setAno(e.target.value)}
-          value={ano}
-        />
-      </div>
-      <div
-        style={{
-          width: "100%",
-          display: "flex",
-          flexDirection: "row",
-          gap: 10,
-        }}
-      >
-        <TextoEntrada
-          placeholder="Chassi"
-          type="text"
-          largura="60%"
-          onChange={(e) => setChassi(e.target.value)}
-          value={chassi}
-        />
-        <TextoEntrada
-          placeholder="Renavan"
-          type="text"
-          largura="40%"
-          onChange={(e) => setCrlv(e.target.value)}
-          value={crlv}
-        />
-      </div>
-      <div
-        style={{
-          width: "100%",
-          display: "flex",
-          flexDirection: "row",
-          justifyContent: "flex-end",
-          alignItems: "center",
-          gap: 10,
-        }}
-      >
-        <strong
-          style={{ fontFamily: "Icone", fontSize: 24, color: Cor.texto2 }}
-        >
-          save
-        </strong>
-        <p style={{ color: Cor.texto1 }}>{carro ? "Editar Carro" : "Adicionar Novo Carro"}</p>
-        {carro && (
-          <BtnOptCarros type="button" $cor={Cor.texto2} disabled={loading} onClick={fechar}>
-            Cancelar
-          </BtnOptCarros>
+          <select
+            style={{
+              width: "50%",
+              appearance: "none",
+              outline: "none",
+              border: "none",
+              padding: 10,
+              backgroundColor: Cor.texto2 + 20,
+              borderRadius: 22,
+              color: Cor.texto1,
+            }}
+            aria-label="Marca"
+            disabled={carregandoCatalogo}
+            value={marca}
+            onChange={(e) => {
+              setMarca(e.target.value);
+              setModelo("");
+            }}
+          >
+            <option style={{ backgroundColor: Cor.base }} value="" disabled>
+              {carregandoCatalogo ? "Carregando marcas…" : "Marca"}
+            </option>
+            {marca && !marcas.some((item) => item.nome === marca) && <option value={marca}>{marca}</option>}
+            {marcas.map((marca) => {
+              return (
+                <option
+                  key={marca.id}
+                  value={marca.nome}
+                  style={{ backgroundColor: Cor.base }}
+                >
+                  {marca.nome}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            style={{
+              width: "50%",
+              appearance: "none",
+              outline: "none",
+              border: "none",
+              padding: 10,
+              backgroundColor: Cor.texto2 + 20,
+              borderRadius: 22,
+              color: Cor.texto1,
+            }}
+            aria-label="Modelo"
+            disabled={carregandoCatalogo}
+            value={modelo}
+            onChange={(e) => setModelo(e.target.value)}
+          >
+            <option style={{ backgroundColor: Cor.base }} value="" disabled>
+              Modelo
+            </option>
+            {modelo && !modelosDaMarca.some((item) => item.nome === modelo) && <option value={modelo}>{modelo}</option>}
+            {modelosDaMarca.map((modelo) => {
+              return (
+                <option
+                  key={modelo.id}
+                  value={modelo.nome}
+                  style={{ backgroundColor: Cor.base, borderRadius: 22 }}
+                >
+                  {modelo.nome}
+                </option>
+              );
+            })}
+          </select>
+        </div>
+        {erroCatalogo && (
+          <p role="alert" style={{ color: Cor.texto1 }}>
+            Não foi possível carregar marcas e modelos. Reabra o formulário para tentar novamente.
+          </p>
         )}
-        <BtnOptCarros type="button" $cor={Cor.primaria} disabled={loading} onClick={() => void salvarCarro()}>
-          {loading ? (
-            <CircularProgress
-              size={15}
-              thickness={8}
-              color="inherit"
-              sx={{ color: "#181818" }}
-            />
-          ) : (
-            <p style={{ fontSize: 14, color: "#181818" }}>Salvar</p>
+        <div
+          style={{
+            width: "100%",
+            display: "flex",
+            flexDirection: "row",
+            gap: 10,
+          }}
+        >
+          <TextoEntrada
+            placeholder="Placa do Carro"
+            type="text"
+            largura="32%"
+            onChange={(e) => setPlaca(formatPlaca(e.target.value))}
+            value={placa}
+          />
+          <select
+            style={{
+              width: "32%",
+              appearance: "none",
+              outline: "none",
+              border: "none",
+              padding: 10,
+              backgroundColor: Cor.texto2 + 20,
+              borderRadius: 22,
+              color: Cor.texto1,
+            }}
+            aria-label="Cor"
+            value={cor}
+            onChange={(e) => setCor(e.target.value)}
+          >
+            <option value="" disabled>
+              Cor
+            </option>
+            {cor && !cores.includes(cor) && <option value={cor}>{cor}</option>}
+            {cores.map((corDisponivel) => (
+              <option key={corDisponivel} value={corDisponivel} style={{ backgroundColor: Cor.base }}>
+                {corDisponivel.charAt(0).toUpperCase() + corDisponivel.slice(1)}
+              </option>
+            ))}
+          </select>
+          <TextoEntrada
+            placeholder="Ano Fabricacao"
+            type="number"
+            largura="32%"
+            onChange={(e) => setAno(e.target.value)}
+            value={ano}
+          />
+        </div>
+        <div
+          style={{
+            width: "100%",
+            display: "flex",
+            flexDirection: "row",
+            gap: 10,
+          }}
+        >
+          <TextoEntrada
+            placeholder="Chassi"
+            type="text"
+            largura="60%"
+            onChange={(e) => setChassi(e.target.value)}
+            value={chassi}
+          />
+          <TextoEntrada
+            placeholder="Renavan"
+            type="text"
+            largura="40%"
+            onChange={(e) => setCrlv(e.target.value)}
+            value={crlv}
+          />
+        </div>
+        <div
+          style={{
+            width: "100%",
+            display: "flex",
+            flexDirection: "row",
+            justifyContent: "flex-end",
+            alignItems: "center",
+            gap: 10,
+          }}
+        >
+          <strong
+            style={{ fontFamily: "Icone", fontSize: 24, color: Cor.texto2 }}
+          >
+            save
+          </strong>
+          <p style={{ color: Cor.texto1 }}>{carro ? "Editar Carro" : "Adicionar Novo Carro"}</p>
+          {carro && (
+            <BtnOptCarros type="button" $cor={Cor.texto2} disabled={loading} onClick={fechar}>
+              Cancelar
+            </BtnOptCarros>
           )}
-        </BtnOptCarros>
-      </div>
-      {mensagem && <p role="alert" style={{ fontSize: 12, color: Cor.atencao }}>{mensagem}</p>}
+          <BtnOptCarros type="button" $cor={Cor.primaria} disabled={loading} onClick={() => void salvarCarro()}>
+            {loading ? (
+              <CircularProgress
+                size={15}
+                thickness={8}
+                color="inherit"
+                sx={{ color: "#181818" }}
+              />
+            ) : (
+              <p style={{ fontSize: 14, color: "#181818" }}>Salvar</p>
+            )}
+          </BtnOptCarros>
+        </div>
+        {mensagem && <p role="alert" style={{ fontSize: 12, color: Cor.atencao }}>{mensagem}</p>}
+      </CamposCarro>
     </AddNovoCarroStyled>
   );
 }
@@ -695,18 +741,7 @@ function LinhaCarro({ c, setOpen, editar }: { c: any; setOpen: any; editar: () =
   const { motoristaId } = useParams();
   const Cor = useTema().Cor;
 
-  const normalize = (text: string) => {
-    if (!text) return "";
-    return text
-      .normalize("NFD") // separa acento
-      .replace(/[\u0300-\u036f]/g, "") // remove acento
-      .toLowerCase()
-      .replace(/\s+/g, "_"); // troca espaços por _
-  };
-
-  const linkImg = c
-    ? `https://cdn.neofrota.com/storage/v1/object/public/neofrotabkt/carros/${normalize(c.marca)}/${normalize(c.modelo)}/${normalize(c.cor)}.png`
-    : "";
+  const linkImg = c?.marca && c.modelo && c.cor ? urlCarro(c.marca, c.modelo, c.cor) : undefined;
 
   const { vincularMotorista } = useDefinirMotorista();
 

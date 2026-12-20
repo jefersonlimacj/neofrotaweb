@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@apollo/client";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import logo from "../../assets/image/Logo-NeoFrotaW.png";
@@ -6,7 +6,7 @@ import * as api from "./dados";
 import { Editor } from "./Editor";
 import { PerfilOperadora } from "./PerfilOperadora";
 import { Catalogo } from "./Catalogo";
-import "./painel.css";
+import LoginNeoFrota from "../../componentes/LoginNeoFrota";
 
 const chave = "neofrota.painel";
 function lerSessao(): api.Sessao | null {
@@ -53,38 +53,16 @@ export default function Painel() {
 
 function Entrar({ entrar }: { entrar: (s: api.Sessao) => void }) {
   const [login, { loading, error }] = useMutation(api.login, { fetchPolicy: "no-cache" });
-  const [ver, mostrar] = useState(false);
-  async function enviar(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const variables = Object.fromEntries(new FormData(e.currentTarget));
-    const resposta = await login({ variables }).catch(() => null);
-    if (resposta?.data) entrar(resposta.data.loginAdminNeofrota);
-  }
-  return <main className="nfLogin">
-    <section>
-      <img src={logo} alt="NeoFrota" />
-      <div><small>ADMINISTRAÇÃO</small><h1>Gestão de<br/>operadoras</h1></div>
-      <svg viewBox="0 0 600 320" aria-hidden="true">
-        <defs><pattern id="nfGrid" width="80" height="60" patternUnits="userSpaceOnUse" patternTransform="rotate(-24)">
-          <rect width="80" height="60" rx="9" fill="none" stroke="#ffffff14" strokeWidth="4"/>
-        </pattern></defs>
-        <rect width="600" height="320" fill="url(#nfGrid)"/>
-        <path d="M-10 285L166 207Q182 200 189 216L202 245Q209 260 225 253L366 190Q382 183 375 167L340 89Q333 73 349 66L461 16" fill="none" stroke="#ff941a" strokeWidth="6"/>
-        {[ [181,207],[376,179],[461,16] ].map(([x,y]) => <circle key={x} cx={x} cy={y} r="10" stroke="white" strokeWidth="5" fill="#ff941a"/>)}
-      </svg>
-    </section>
-    <form onSubmit={enviar}>
-      <small>PAINEL NEOFROTA</small><h2>Entrar no painel</h2>
-      <p>Use sua conta de administrador.</p>
-      <label>E-mail<input type="email" name="email" autoComplete="username" required placeholder="nome@empresa.com" /></label>
-      <label>Senha<span className="nfSenha">
-        <input type={ver ? "text" : "password"} name="senha" required autoComplete="current-password" placeholder="Sua senha" />
-        <button type="button" aria-label={ver ? "Ocultar senha" : "Mostrar senha"} onClick={() => mostrar(!ver)}>{icone(ver ? "visibility_off" : "visibility")}</button>
-      </span></label>
-      {error && <p role="alert">{error.graphQLErrors[0]?.extensions?.code === "UNAUTHENTICATED" ? "E-mail ou senha inválidos." : "Não foi possível acessar o painel. Tente novamente."}</p>}
-      <button className="nfPrincipal" disabled={loading}>{loading ? "Entrando…" : "Entrar"} {icone("arrow_forward")}</button>
-    </form>
-  </main>;
+  const erro = error?.graphQLErrors[0]?.extensions?.code === "UNAUTHENTICATED"
+    ? "E-mail ou senha inválidos."
+    : "Não foi possível acessar o painel. Tente novamente.";
+
+  return <LoginNeoFrota acesso="painel" loading={loading} erro={error && erro}
+    autenticar={async variables => {
+      const resposta = await login({ variables }).catch(() => null);
+      if (resposta?.data) entrar(resposta.data.loginAdminNeofrota);
+    }}
+  />;
 }
 
 function Dashboard({ token, sair }: { token: string; sair: () => void }) {

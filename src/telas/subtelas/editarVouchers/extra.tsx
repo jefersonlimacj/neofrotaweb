@@ -21,7 +21,6 @@ export default function EditarVoucherExtra() {
 
   const { voucherExtraId } = useVoucherExtraId(atob(String(id)));
   
-  const adminLogado = useAdminLogado();
   const [empresaCliente, setEmpresaCliente] = useState<any>(0);
   const [unidadeEmpresaCliente, setUnidadeEmpresaCliente] = useState<any>(0);
   const [rota, setRota] = useState<any>(0);
@@ -103,8 +102,6 @@ export default function EditarVoucherExtra() {
     motorista: motorista,
     dataHoraProgramado: dataHoraProgramada,
     dataHoraConclusao: dataHoraFinalizcao,
-    dataHoraCriacao: new Date().toISOString(),
-    adminUsuarioId: adminLogado?.id,
     assinatura: assinatura,
     observacao: observacao,
     observacaoMotorista: observacaoMotorista,
@@ -2379,8 +2376,6 @@ function SalvarInformacoes({ v, vA }: { v: any; vA: any }) {
   const Cor = useTema().Cor;
   const navigate = useNavigate();
 
-  const adminLogado = useAdminLogado();
-
   const editarVoucherCompleto = async () => {
     try {
       // 1. Funções de segurança para limpar dados inválidos
@@ -2400,7 +2395,6 @@ function SalvarInformacoes({ v, vA }: { v: any; vA: any }) {
         // Datas protegidas contra o '0' do useState
         dataHoraProgramado: checkZero(vA.dataHoraProgramado),
         dataHoraConclusao: checkZero(vA.dataHoraConclusao),
-        dataHoraCriacao: new Date().toISOString(),
         qntTempoParado:
           vA.qntTempoParado === null ? null : Number(vA.qntTempoParado),
 
@@ -2445,7 +2439,6 @@ function SalvarInformacoes({ v, vA }: { v: any; vA: any }) {
         solicitanteId: formatId(
           vA.solicitante || vA.solicitanteId || vA.solicitante?.id,
         ),
-        adminUsuarioId: adminLogado?.id || 0,
         carroId: formatId(vA.carroId || vA.carro?.id),
         operadoraId: formatId(vA.operadoraId || vA.operadora?.id),
         modeloTurnoId: null,

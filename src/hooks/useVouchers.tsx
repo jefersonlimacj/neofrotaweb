@@ -1,5 +1,11 @@
 import { gql, useMutation, useQuery } from "@apollo/client";
 
+
+function contextoVoucher(tela = "Web") {
+  const token = localStorage.getItem("token");
+  return { headers: { authorization: token ? "Bearer " + token : "", "x-neofrota-tela": tela } };
+}
+
 const CREATE_VOUCHER = gql`
   mutation CriarVoucher($input: VoucherCreateInput!) {
     criarVoucher(input: $input) {
@@ -53,6 +59,7 @@ export function useCreateVoucher() {
 
   const lancar = (input: CreateVoucherInput) => {
     return createVoucher({
+      context: contextoVoucher(),
       variables: { input },
     });
   };
@@ -224,6 +231,7 @@ const GET_VOUCHERS_IDS = gql`
   query VouchersIds($ids: [ID!]!, $operadoraId: ID!) {
     vouchersIds(ids: $ids, operadoraId: $operadoraId) {
       id
+      rota { id }
       origem
       destino
       dataHoraProgramado
@@ -242,6 +250,8 @@ const GET_VOUCHERS_IDS = gql`
       valorPedagio
       valorEstacionamento
       natureza
+      modeloFixo { id nomeModelo }
+      modeloTurno { id nomeModelo }
       tipoCorrida
       status
       empresaCliente {
@@ -326,7 +336,7 @@ const GET_VOUCHERS_IDS = gql`
 `;
 
 export function useVouchersIds(ids: any, operadoraId: any) {
-  const { data, loading, error } = useQuery(GET_VOUCHERS_IDS, {
+  const { data, loading, error, refetch } = useQuery(GET_VOUCHERS_IDS, {
     variables: { ids, operadoraId },
     fetchPolicy: "cache-and-network",
 
@@ -335,6 +345,7 @@ export function useVouchersIds(ids: any, operadoraId: any) {
 
   return {
     listaVouchersIds: data ? data.vouchersIds : [],
+    refetch,
     error,
     loading,
   };
@@ -479,6 +490,7 @@ const GET_VOUCHERS_FILTROS = gql`
   query VouchersFiltrados($filtro: FiltroVouchersInput!) {
     vouchersFiltrados(filtro: $filtro) {
       id
+      carroId
       origem
       destino
       dataHoraProgramado
@@ -525,6 +537,7 @@ const GET_VOUCHERS_FILTROS = gql`
         nome
       }
       modeloFixo {
+        id
         ativo
         nomeModelo
         configuracoes {
@@ -532,6 +545,7 @@ const GET_VOUCHERS_FILTROS = gql`
         }
       }
       modeloTurno {
+        id
         ativo
         nomeModelo
       }
@@ -1217,7 +1231,9 @@ export function useEditarVoucher() {
   const [editarVoucher, { data, loading, error }] = useMutation(UPDATE_VOUCHER);
 
   const editar = (input: any) => {
-    return editarVoucher({ variables: { input } });
+    return editarVoucher({ variables: { input }, context: contextoVoucher(
+      window.location.pathname.startsWith("/editarVoucher/") ? "Edicao" : "Relatorios",
+    ) });
   };
 
   return {
@@ -1241,9 +1257,10 @@ export function useEditarVouchersEmMassa() {
     UPDATE_VOUCHERS_EM_MASSA,
   );
 
-  const editar = (input: any) => {
+  const editar = (input: { ids: (string | number)[] }) => {
     return editarVouchersEmMassa({
       variables: { input },
+      context: contextoVoucher("Relatorios"),
     });
   };
 
@@ -1269,6 +1286,7 @@ export function useGerarVouchersEmMassa() {
 
   const gerar = (inputs: any) => {
     return gerarVouchersEmMassa({
+      context: contextoVoucher(),
       variables: { inputs },
     });
   };

@@ -12,7 +12,6 @@ import {
   GET_VOUCHERS_EXPORTACAO,
   GET_VOUCHERS_EXPORTACAO_IDS,
   useEditarVoucher,
-  useEditarVouchersEmMassa,
   // useEditarVouchersEmMassa,
   useVouchersFiltrados,
   useVouchersIds,
@@ -27,7 +26,8 @@ import { useModelosFixos } from "../hooks/useModelosFixos";
 import { useListaModelosTurnoPrev } from "../hooks/useModelosTurnos";
 import { useRotasExtas } from "../hooks/useRotasExtras";
 import { exportarVouchersPDF, formatarDataHoraProg } from "../hooks/exportarVouchersPDF";
-// import ModalEditarMassa from "../componentes/ModalEditarMassa";
+import ModalEditarMassa from "../componentes/ModalEditarMassa";
+import HistoricoVoucher from "../componentes/HistoricoVoucher";
 
 function Relatorios() {
   return BaseTelas({
@@ -217,7 +217,7 @@ function RelatorioConteudo() {
 
   const [idsParaBusca, setIdsParaBusca] = useState<string[]>([]);
 
-  const { listaVouchersIds, loading: loadingBuscaIds } = useVouchersIds(
+  const { listaVouchersIds, loading: loadingBuscaIds, refetch: recarregarIds } = useVouchersIds(
     idsParaBusca,
     String(operadoraId),
   );
@@ -650,7 +650,7 @@ function RelatorioConteudo() {
           loading={loading}
           setVisivel={setVisivel}
           visivel={visivel}
-          refetch={refetch}
+          refetch={temBuscaPorId ? recarregarIds : refetch}
           setV={setVoucherPreview}
           setM={setModalPreview}
         />
@@ -763,6 +763,11 @@ function TabelaVouchersFiltrados({
   const [obsMotorista, setObsMotorista] = useState<string | null>(null);
 
   const [selecionados, setSelecionados] = useState<any[]>([]);
+  const programacoes = useMemo(() => {
+    if (!visivel || !selecionados.length) return [];
+    const ids = new Set(selecionados);
+    return listaFiltro.filter((v: { id: string | number }) => ids.has(v.id));
+  }, [visivel, listaFiltro, selecionados]);
 
   useEffect(() => {
     setSelecionados([]);
@@ -791,14 +796,15 @@ function TabelaVouchersFiltrados({
 
   const [posicaoMenu, setPosicaoMenu] = useState({ x: 0, y: 0 });
   const [menuAbertoId, setMenuAbertoId] = useState<string | null>(null);
+  const [historicoId, setHistoricoId] = useState<number | null>(null);
 
   const abrirMiniMenu = (e: React.MouseEvent, id: string) => {
     e.preventDefault(); // Evita o menu nativo se for clique direito
 
     // Captura a posição exata onde o mouse clicou na tela
     setPosicaoMenu({
-      x: e.clientX,
-      y: e.clientY,
+      x: Math.max(4, Math.min(e.clientX, window.innerWidth - 160)),
+      y: Math.max(4, Math.min(e.clientY, window.innerHeight - 270)),
     });
 
     // Alterna o menu da linha correspondente
@@ -1026,6 +1032,8 @@ function TabelaVouchersFiltrados({
                       display: "flex",
                       flexDirection: "column",
                       minWidth: "120px",
+                      maxHeight: "calc(100vh - 8px)",
+                      overflowY: "auto",
                     }}
                     onClick={(e) => e.stopPropagation()} // Impede que o clique dentro feche o menu instantaneamente
                   >
@@ -1123,6 +1131,13 @@ function TabelaVouchersFiltrados({
                         edit_note
                       </p>
                       <p>Editar</p>
+                    </BtnMiniMenu>
+                    <BtnMiniMenu $cor={Cor.primaria} onClick={() => {
+                      setMenuAbertoId(null);
+                      setHistoricoId(Number(v.id));
+                    }}>
+                      <p style={{ fontFamily: "Icone", marginRight: 5, fontSize: 18 }}>history</p>
+                      <p>Histórico</p>
                     </BtnMiniMenu>
                   </div>
                 )}
@@ -1632,10 +1647,13 @@ function TabelaVouchersFiltrados({
             Ação em Massa
           </BtnAcaoEmMassa>
 
+          {historicoId !== null && <HistoricoVoucher voucherId={historicoId} fechar={() => setHistoricoId(null)} />}
           <ModalEditarMassa
+            aoSalvar={() => setSelecionados([])}
             setVisivel={setVisivel}
             visivel={visivel}
             idsSelecionados={selecionados}
+            programacoes={programacoes}
             refetch={refetch}
           />
         </div>
@@ -1712,993 +1730,994 @@ const BtnAcaoEmMassa = styled.div<BtnAcaoEmMassaProps>`
   }
 `;
 
-const Overlay = styled.div<{ $visivel: boolean; $bg: string }>`
-  width: 100vw;
-  height: 100vh;
-  background-color: ${({ $bg }) => `${$bg}90`};
-  position: absolute;
-  display: flex;
-  flex-direction: row;
-  justify-content: center;
-  align-items: center;
-  top: 0;
-  left: 0;
-  padding: 1%;
-  z-index: 10;
-  backdrop-filter: blur(3px);
-  opacity: ${({ $visivel }) => ($visivel ? 1 : 0)};
-  pointer-events: ${({ $visivel }) => ($visivel ? "auto" : "none")};
-  transition: all 0.3s ease-in-out;
-`;
+// Modal antigo de edição em massa e estilos exclusivos, mantidos para consulta.
+// const Overlay = styled.div<{ $visivel: boolean; $bg: string }>`
+//   width: 100vw;
+//   height: 100vh;
+//   background-color: ${({ $bg }) => `${$bg}90`};
+//   position: absolute;
+//   display: flex;
+//   flex-direction: row;
+//   justify-content: center;
+//   align-items: center;
+//   top: 0;
+//   left: 0;
+//   padding: 1%;
+//   z-index: 10;
+//   backdrop-filter: blur(3px);
+//   opacity: ${({ $visivel }) => ($visivel ? 1 : 0)};
+//   pointer-events: ${({ $visivel }) => ($visivel ? "auto" : "none")};
+//   transition: all 0.3s ease-in-out;
+// `;
 
-interface CxModalProps {
-  $border: string;
-  $visivel: boolean;
-  $bg: string;
-}
+// interface CxModalProps {
+//   $border: string;
+//   $visivel: boolean;
+//   $bg: string;
+// }
 
-const CxModal = styled.div<CxModalProps>`
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  align-items: center;
-  gap: 7px;
-  padding: 15px;
-  width: 70%;
-  border-radius: 22px;
-  border: 1px solid ${({ $border }) => $border};
-  background-color: ${({ $bg }) => $bg};
-  position: absolute;
-  z-index: 11;
-  transform: ${({ $visivel }) => ($visivel ? "scale(1)" : "scale(0.6)")};
-  opacity: ${({ $visivel }) => ($visivel ? 1 : 0)};
-  pointer-events: ${({ $visivel }) => ($visivel ? "auto" : "none")};
-  transition: all 0.3s ease-in-out;
-  box-shadow: 4px 4px 8px #00000020;
-`;
+// const CxModal = styled.div<CxModalProps>`
+//   display: flex;
+//   flex-direction: column;
+//   justify-content: flex-start;
+//   align-items: center;
+//   gap: 7px;
+//   padding: 15px;
+//   width: 70%;
+//   border-radius: 22px;
+//   border: 1px solid ${({ $border }) => $border};
+//   background-color: ${({ $bg }) => $bg};
+//   position: absolute;
+//   z-index: 11;
+//   transform: ${({ $visivel }) => ($visivel ? "scale(1)" : "scale(0.6)")};
+//   opacity: ${({ $visivel }) => ($visivel ? 1 : 0)};
+//   pointer-events: ${({ $visivel }) => ($visivel ? "auto" : "none")};
+//   transition: all 0.3s ease-in-out;
+//   box-shadow: 4px 4px 8px #00000020;
+// `;
 
-function ModalEditarMassa({
-  visivel,
-  setVisivel,
-  idsSelecionados,
-  refetch,
-}: {
-  visivel: boolean;
-  setVisivel: (v: boolean) => void;
-  idsSelecionados: string[];
-  refetch: any;
-}) {
-  const [natureza, setNatureza] = useState<any>();
-  const [status, setStatus] = useState<any>();
-  const [tipoCorrida, setTipoCorrida] = useState<any>("");
-  const [motoristaId, setMotoristaId] = useState<any>();
-  const [dataHoraProgramado, setDataHoraProgramado] = useState<any>();
-  const [observacao, setObservacao] = useState<any>();
+// function ModalEditarMassa({
+//   visivel,
+//   setVisivel,
+//   idsSelecionados,
+//   refetch,
+// }: {
+//   visivel: boolean;
+//   setVisivel: (v: boolean) => void;
+//   idsSelecionados: string[];
+//   refetch: any;
+// }) {
+//   const [natureza, setNatureza] = useState<any>();
+//   const [status, setStatus] = useState<any>();
+//   const [tipoCorrida, setTipoCorrida] = useState<any>("");
+//   const [motoristaId, setMotoristaId] = useState<any>();
+//   const [dataHoraProgramado, setDataHoraProgramado] = useState<any>();
+//   const [observacao, setObservacao] = useState<any>();
 
-  const [qntTempoParado, setQntTempoParado] = useState<any>();
-  const [valorDeslocamento, setValorDeslocamento] = useState<any>();
-  const [valorDeslocamentoRepasse, setValorDeslocamentoRepasse] =
-    useState<any>();
-  const [valorEstacionamento, setValorEstacionamento] = useState<any>();
-  const [valorHoraParada, setValorHoraParada] = useState<any>();
-  const [valorHoraParadaRepasse, setValorHoraParadaRepasse] = useState<any>();
-  const [valorPedagio, setValorPedagio] = useState<any>();
-  const [valorViagem, setValorViagem] = useState<any>();
-  const [valorViagemRepasse, setValorViagemRepasse] = useState<any>();
+//   const [qntTempoParado, setQntTempoParado] = useState<any>();
+//   const [valorDeslocamento, setValorDeslocamento] = useState<any>();
+//   const [valorDeslocamentoRepasse, setValorDeslocamentoRepasse] =
+//     useState<any>();
+//   const [valorEstacionamento, setValorEstacionamento] = useState<any>();
+//   const [valorHoraParada, setValorHoraParada] = useState<any>();
+//   const [valorHoraParadaRepasse, setValorHoraParadaRepasse] = useState<any>();
+//   const [valorPedagio, setValorPedagio] = useState<any>();
+//   const [valorViagem, setValorViagem] = useState<any>();
+//   const [valorViagemRepasse, setValorViagemRepasse] = useState<any>();
 
-  const operId = useAdminLogado()?.operadora.id;
+//   const operId = useAdminLogado()?.operadora.id;
 
-  const { editar, loading } = useEditarVouchersEmMassa();
+//   const { editar, loading } = useEditarVouchersEmMassa();
 
-  const limparCampos = () => {
-    setNatureza("");
-    setStatus("");
-    setTipoCorrida("");
-    setMotoristaId("");
-    setDataHoraProgramado("");
-    setObservacao("");
-    setQntTempoParado("");
-    setValorDeslocamento("");
-    setValorDeslocamentoRepasse("");
-    setValorEstacionamento("");
-    setValorHoraParada("");
-    setValorHoraParadaRepasse("");
-    setValorPedagio("");
-    setValorViagem("");
-    setValorViagemRepasse("");
-  };
+//   const limparCampos = () => {
+//     setNatureza("");
+//     setStatus("");
+//     setTipoCorrida("");
+//     setMotoristaId("");
+//     setDataHoraProgramado("");
+//     setObservacao("");
+//     setQntTempoParado("");
+//     setValorDeslocamento("");
+//     setValorDeslocamentoRepasse("");
+//     setValorEstacionamento("");
+//     setValorHoraParada("");
+//     setValorHoraParadaRepasse("");
+//     setValorPedagio("");
+//     setValorViagem("");
+//     setValorViagemRepasse("");
+//   };
 
-  const ajustarDataParaBackend = (dataString: any) => {
-    if (!dataString) return undefined;
+//   const ajustarDataParaBackend = (dataString: any) => {
+//     if (!dataString) return undefined;
 
-    const data = new Date(dataString);
-    // Pega a diferença do fuso horário em minutos e converte para milissegundos
-    const compensacaoFuso = data.getTimezoneOffset() * 60000;
+//     const data = new Date(dataString);
+//     // Pega a diferença do fuso horário em minutos e converte para milissegundos
+//     const compensacaoFuso = data.getTimezoneOffset() * 60000;
 
-    // Cria uma nova data subtraindo essa diferença
-    return new Date(data.getTime() - compensacaoFuso);
-  };
+//     // Cria uma nova data subtraindo essa diferença
+//     return new Date(data.getTime() - compensacaoFuso);
+//   };
 
-  const editarEmMassaFunc = async () => {
-    if (idsSelecionados.length === 0) {
-      alert("Nenhum voucher selecionado preparado para Edição");
-      return;
-    }
+//   const editarEmMassaFunc = async () => {
+//     if (idsSelecionados.length === 0) {
+//       alert("Nenhum voucher selecionado preparado para Edição");
+//       return;
+//     }
 
-    function obterDataHoraBrasilia() {
-      const data = new Date();
+//     function obterDataHoraBrasilia() {
+//       const data = new Date();
 
-      // Calcula a diferença de -3 horas em milissegundos
-      const utc3Offset = -3 * 60 * 60 * 1000;
-      const dataBrasil = new Date(data.getTime() + utc3Offset);
+//       // Calcula a diferença de -3 horas em milissegundos
+//       const utc3Offset = -3 * 60 * 60 * 1000;
+//       const dataBrasil = new Date(data.getTime() + utc3Offset);
 
-      // Converte para ISO, remove os milissegundos (opcional) e troca o Z pelo offset
-      return dataBrasil.toISOString().replace("Z", "-03:00");
-    }
+//       // Converte para ISO, remove os milissegundos (opcional) e troca o Z pelo offset
+//       return dataBrasil.toISOString().replace("Z", "-03:00");
+//     }
 
-    const edit = {
-      natureza,
-      status,
-      tipoCorrida,
-      motoristaId,
-      dataHoraProgramado: ajustarDataParaBackend(dataHoraProgramado),
-      dataHoraCriacao: obterDataHoraBrasilia(),
-      // adminUsuarioId: adminLogado?.id,
-      observacao,
-      qntTempoParado,
-      valorDeslocamento: valorDeslocamento
-        ? parseFloat(valorDeslocamento)
-        : undefined,
-      valorDeslocamentoRepasse: valorDeslocamentoRepasse
-        ? parseFloat(valorDeslocamentoRepasse)
-        : undefined,
-      valorEstacionamento: valorEstacionamento
-        ? parseFloat(valorEstacionamento)
-        : undefined,
-      valorHoraParada: valorHoraParada
-        ? parseFloat(valorHoraParada)
-        : undefined,
-      valorHoraParadaRepasse: valorHoraParadaRepasse
-        ? parseFloat(valorHoraParadaRepasse)
-        : undefined,
-      valorPedagio: valorPedagio ? parseFloat(valorPedagio) : undefined,
-      valorViagem: valorViagem ? parseFloat(valorViagem) : undefined,
-      valorViagemRepasse: valorViagemRepasse
-        ? parseFloat(valorViagemRepasse)
-        : undefined,
-    };
+//     const edit = {
+//       natureza,
+//       status,
+//       tipoCorrida,
+//       motoristaId,
+//       dataHoraProgramado: ajustarDataParaBackend(dataHoraProgramado),
+//       dataHoraCriacao: obterDataHoraBrasilia(),
+//       // adminUsuarioId: adminLogado?.id,
+//       observacao,
+//       qntTempoParado,
+//       valorDeslocamento: valorDeslocamento
+//         ? parseFloat(valorDeslocamento)
+//         : undefined,
+//       valorDeslocamentoRepasse: valorDeslocamentoRepasse
+//         ? parseFloat(valorDeslocamentoRepasse)
+//         : undefined,
+//       valorEstacionamento: valorEstacionamento
+//         ? parseFloat(valorEstacionamento)
+//         : undefined,
+//       valorHoraParada: valorHoraParada
+//         ? parseFloat(valorHoraParada)
+//         : undefined,
+//       valorHoraParadaRepasse: valorHoraParadaRepasse
+//         ? parseFloat(valorHoraParadaRepasse)
+//         : undefined,
+//       valorPedagio: valorPedagio ? parseFloat(valorPedagio) : undefined,
+//       valorViagem: valorViagem ? parseFloat(valorViagem) : undefined,
+//       valorViagemRepasse: valorViagemRepasse
+//         ? parseFloat(valorViagemRepasse)
+//         : undefined,
+//     };
 
-    const inputLimpo = Object.fromEntries(
-      Object.entries(edit).filter(
-        ([_, valor]) => valor !== "" && valor !== undefined && valor !== null,
-      ),
-    );
+//     const inputLimpo = Object.fromEntries(
+//       Object.entries(edit).filter(
+//         ([_, valor]) => valor !== "" && valor !== undefined && valor !== null,
+//       ),
+//     );
 
-    if (Object.keys(inputLimpo).length === 0) {
-      alert("Preencha pelo menos um campo para aplicar a edição em massa.");
-      return;
-    }
+//     if (Object.keys(inputLimpo).length === 0) {
+//       alert("Preencha pelo menos um campo para aplicar a edição em massa.");
+//       return;
+//     }
 
-    const editFinal = { ids: idsSelecionados, ...inputLimpo };
+//     const editFinal = { ids: idsSelecionados, ...inputLimpo };
 
-    await editar(editFinal);
+//     await editar(editFinal);
 
-    setVisivel(false);
-    limparCampos();
-    refetch();
+//     setVisivel(false);
+//     limparCampos();
+//     refetch();
 
-    return;
-  };
+//     return;
+//   };
 
-  const { listaMotoristas } = useMotorista(operId);
+//   const { listaMotoristas } = useMotorista(operId);
 
-  const { Cor } = useTema();
+//   const { Cor } = useTema();
 
-  return (
-    <Overlay
-      $visivel={visivel}
-      $bg={Cor.base}
-      onClick={() => setVisivel(false)}
-    >
-      <CxModal
-        $visivel={visivel}
-        $bg={Cor.base}
-        $border={Cor.texto2 + "50"}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div
-          style={{ display: "flex", flexDirection: "column", width: "100%" }}
-        >
-          <p
-            style={{
-              fontSize: 16,
-              fontWeight: "normal",
-              color: Cor.primariaTxt,
-            }}
-          >
-            Edição em <strong>Massa</strong> de Vouchers
-          </p>
-          <p style={{ fontSize: 12, fontWeight: "normal" }}>
-            Os Campos editados serão alterados em todos os vouchers anteriomente
-            selecionados.
-          </p>
-          <div
-            style={{
-              width: "100%",
-              height: 1,
-              backgroundColor: Cor.secundaria,
-            }}
-          />
-        </div>
-        {/* Primeira Linha de Opcionais */}
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "row",
-            width: "100%",
-            justifyContent: "space-between",
-            alignItems: "center",
-          }}
-        >
-          <div
-            style={{ display: "flex", flexDirection: "column", width: "32%" }}
-          >
-            <p
-              style={{
-                fontSize: 14,
-                color: Cor.primariaTxt + 90,
-                fontWeight: "bold",
-                margin: 5,
-              }}
-            >
-              Natureza:
-            </p>
-            <div
-              style={{
-                width: "100%",
-                border: `1px solid ${Cor.texto2 + 50}`,
-                padding: 10,
-                borderRadius: 14,
-              }}
-            >
-              <select
-                name=""
-                id=""
-                style={{
-                  outline: "none",
-                  border: "none",
-                  width: "100%",
-                  backgroundColor: "transparent",
-                  color: Cor.texto1,
-                }}
-                onChange={(e) => setNatureza(e.target.value)}
-                value={natureza}
-              >
-                <option
-                  value={""}
-                  style={{ backgroundColor: Cor.base2, color: Cor.texto2 + 70 }}
-                >
-                  Defina a Natureza
-                </option>
-                <option
-                  value="Fixo"
-                  style={{ backgroundColor: Cor.base2, color: Cor.texto2 }}
-                >
-                  Fixo
-                </option>
-                <option
-                  value="Extra"
-                  style={{ backgroundColor: Cor.base2, color: Cor.texto2 }}
-                >
-                  Extra
-                </option>
-                <option
-                  value="Turno"
-                  style={{ backgroundColor: Cor.base2, color: Cor.texto2 }}
-                >
-                  Turno
-                </option>
-              </select>
-            </div>
-          </div>
-          <div
-            style={{ display: "flex", flexDirection: "column", width: "32%" }}
-          >
-            <p
-              style={{
-                fontSize: 14,
-                color: Cor.primariaTxt + 90,
-                fontWeight: "bold",
-                margin: 5,
-              }}
-            >
-              Tipo da Corrida:
-            </p>
-            <div
-              style={{
-                width: "100%",
-                border: `1px solid ${Cor.texto2 + 50}`,
-                padding: 10,
-                borderRadius: 14,
-              }}
-            >
-              <select
-                name=""
-                id=""
-                style={{
-                  outline: "none",
-                  border: "none",
-                  width: "100%",
-                  backgroundColor: "transparent",
-                  color: Cor.texto1,
-                }}
-                onChange={(e) => setTipoCorrida(e.target.value)}
-                value={tipoCorrida}
-              >
-                <option
-                  value={""}
-                  style={{ backgroundColor: Cor.base2, color: Cor.texto2 + 70 }}
-                >
-                  Defina o tipo da Corrida
-                </option>
-                <option
-                  value="Entrada"
-                  style={{ backgroundColor: Cor.base2, color: Cor.texto2 }}
-                >
-                  Entrada
-                </option>
-                <option
-                  value="Saida"
-                  style={{ backgroundColor: Cor.base2, color: Cor.texto2 }}
-                >
-                  Saída
-                </option>
-              </select>
-            </div>
-          </div>
-          <div
-            style={{ display: "flex", flexDirection: "column", width: "32%" }}
-          >
-            <p
-              style={{
-                fontSize: 14,
-                color: Cor.primariaTxt + 90,
-                fontWeight: "bold",
-                margin: 5,
-              }}
-            >
-              Status Voucher:
-            </p>
-            <div
-              style={{
-                width: "100%",
-                border: `1px solid ${Cor.texto2 + 50}`,
-                padding: 10,
-                borderRadius: 14,
-              }}
-            >
-              <select
-                name=""
-                id=""
-                style={{
-                  outline: "none",
-                  border: "none",
-                  width: "100%",
-                  backgroundColor: "transparent",
-                  color: Cor.texto1,
-                }}
-                onChange={(e) => setStatus(e.target.value)}
-                value={status}
-              >
-                <option
-                  value={""}
-                  style={{ backgroundColor: Cor.base2, color: Cor.texto2 + 70 }}
-                >
-                  Defina o status do Vouchers
-                </option>
-                <option
-                  value="Aberto"
-                  style={{ backgroundColor: Cor.base2, color: Cor.texto2 }}
-                >
-                  Aberto
-                </option>
-                <option
-                  value="Concluido"
-                  style={{ backgroundColor: Cor.base2, color: Cor.texto2 }}
-                >
-                  Concluido
-                </option>
-                <option
-                  value="Cancelado"
-                  style={{ backgroundColor: Cor.base2, color: Cor.texto2 }}
-                >
-                  Cancelado
-                </option>
-              </select>
-            </div>
-          </div>
-        </div>
-        {/* Primeira Linha de Opcionais */}
-        <div
-          style={{
-            width: "100%",
-            height: 1,
-            backgroundColor: Cor.texto2 + 90,
-          }}
-        />
-        {/* Segunda Linha de Opcionais */}
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "row",
-            width: "100%",
-            justifyContent: "space-evenly",
-            alignItems: "center",
-          }}
-        >
-          <div
-            style={{ display: "flex", flexDirection: "column", width: "32%" }}
-          >
-            <p
-              style={{
-                fontSize: 14,
-                color: Cor.primariaTxt + 90,
-                fontWeight: "bold",
-                margin: 5,
-              }}
-            >
-              Motorista:
-            </p>
-            <div
-              style={{
-                width: "100%",
-                border: `1px solid ${Cor.texto2 + 50}`,
-                padding: 10,
-                borderRadius: 14,
-              }}
-            >
-              <select
-                name=""
-                id=""
-                style={{
-                  outline: "none",
-                  border: "none",
-                  width: "100%",
-                  backgroundColor: "transparent",
-                  color: Cor.texto1,
-                }}
-                onChange={(e) => setMotoristaId(e.target.value)}
-                value={motoristaId}
-              >
-                <option
-                  value={""}
-                  style={{ backgroundColor: Cor.base2, color: Cor.texto2 + 70 }}
-                >
-                  Selecione o Motorista
-                </option>
-                {listaMotoristas?.map((m: any) => {
-                  return (
-                    <option
-                      key={m.id}
-                      value={m.id}
-                      style={{
-                        backgroundColor: Cor.base2,
-                        color: Cor.texto2,
-                      }}
-                    >
-                      {m.nome}
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
-          </div>
-          <div
-            style={{ display: "flex", flexDirection: "column", width: "32%" }}
-          >
-            <p
-              style={{
-                fontSize: 14,
-                color: Cor.primariaTxt + 90,
-                fontWeight: "bold",
-                margin: 5,
-              }}
-            >
-              Data Programada:
-            </p>
-            <div
-              style={{
-                width: "100%",
-                border: `1px solid ${Cor.texto2 + 50}`,
-                padding: 10,
-                borderRadius: 14,
-              }}
-            >
-              <input
-                type="datetime-local"
-                style={{
-                  border: "none",
-                  outline: "none",
-                  backgroundColor: "transparent",
-                  width: "100%",
-                  color: Cor.texto1,
-                }}
-                value={dataHoraProgramado}
-                onChange={(e) => setDataHoraProgramado(e.target.value)}
-              />
-            </div>
-          </div>
-        </div>
-        {/* Segunda Linha de Opcionais */}
-        <div
-          style={{
-            width: "100%",
-            height: 1,
-            backgroundColor: Cor.texto2 + 90,
-          }}
-        />
-        {/* Terceira Linha Valores */}
-        {/* Parte 1 */}
-        <div
-          style={{
-            width: "100%",
-            display: "flex",
-            flexDirection: "row",
-            justifyContent: "space-between",
-          }}
-        >
-          <div
-            style={{ display: "flex", flexDirection: "column", width: "32%" }}
-          >
-            <p
-              style={{
-                fontSize: 14,
-                color: Cor.primariaTxt + 90,
-                fontWeight: "bold",
-                margin: 5,
-              }}
-            >
-              Valor Viagem:
-            </p>
-            <div
-              style={{
-                width: "100%",
-                border: `1px solid ${Cor.texto2 + 50}`,
-                padding: 10,
-                borderRadius: 14,
-              }}
-            >
-              <input
-                type="number"
-                style={{
-                  border: "none",
-                  outline: "none",
-                  backgroundColor: "transparent",
-                  width: "100%",
-                  color: Cor.texto1,
-                }}
-                value={valorViagem}
-                onChange={(e) => setValorViagem(e.target.value)}
-                placeholder="Digite aqui..."
-              />
-            </div>
-          </div>
-          <div
-            style={{ display: "flex", flexDirection: "column", width: "32%" }}
-          >
-            <p
-              style={{
-                fontSize: 14,
-                color: Cor.primariaTxt + 90,
-                fontWeight: "bold",
-                margin: 5,
-              }}
-            >
-              Valor Deslocamento:
-            </p>
-            <div
-              style={{
-                width: "100%",
-                border: `1px solid ${Cor.texto2 + 50}`,
-                padding: 10,
-                borderRadius: 14,
-              }}
-            >
-              <input
-                type="number"
-                style={{
-                  border: "none",
-                  outline: "none",
-                  backgroundColor: "transparent",
-                  width: "100%",
-                  color: Cor.texto1,
-                }}
-                value={valorDeslocamento}
-                onChange={(e) => setValorDeslocamento(e.target.value)}
-                placeholder="Digite aqui..."
-              />
-            </div>
-          </div>
-          <div
-            style={{ display: "flex", flexDirection: "column", width: "32%" }}
-          >
-            <p
-              style={{
-                fontSize: 14,
-                color: Cor.primariaTxt + 90,
-                fontWeight: "bold",
-                margin: 5,
-              }}
-            >
-              Valor Hora Parada:
-            </p>
-            <div
-              style={{
-                width: "100%",
-                border: `1px solid ${Cor.texto2 + 50}`,
-                padding: 10,
-                borderRadius: 14,
-              }}
-            >
-              <input
-                type="number"
-                style={{
-                  border: "none",
-                  outline: "none",
-                  backgroundColor: "transparent",
-                  width: "100%",
-                  color: Cor.texto1,
-                }}
-                value={valorHoraParada}
-                onChange={(e) => setValorHoraParada(e.target.value)}
-                placeholder="Digite aqui..."
-              />
-            </div>
-          </div>
-        </div>
-        {/* Parte 1 */}
-        {/* Parte 2 */}
-        <div
-          style={{
-            width: "100%",
-            display: "flex",
-            flexDirection: "row",
-            justifyContent: "space-between",
-          }}
-        >
-          <div
-            style={{ display: "flex", flexDirection: "column", width: "32%" }}
-          >
-            <p
-              style={{
-                fontSize: 14,
-                color: Cor.primariaTxt + 90,
-                fontWeight: "bold",
-                margin: 5,
-              }}
-            >
-              Valor Viagem Repasse:
-            </p>
-            <div
-              style={{
-                width: "100%",
-                border: `1px solid ${Cor.texto2 + 50}`,
-                padding: 10,
-                borderRadius: 14,
-              }}
-            >
-              <input
-                type="number"
-                style={{
-                  border: "none",
-                  outline: "none",
-                  backgroundColor: "transparent",
-                  width: "100%",
-                  color: Cor.texto1,
-                }}
-                value={valorViagemRepasse}
-                onChange={(e) => setValorViagemRepasse(e.target.value)}
-                placeholder="Digite aqui..."
-              />
-            </div>
-          </div>
-          <div
-            style={{ display: "flex", flexDirection: "column", width: "32%" }}
-          >
-            <p
-              style={{
-                fontSize: 14,
-                color: Cor.primariaTxt + 90,
-                fontWeight: "bold",
-                margin: 5,
-              }}
-            >
-              Valor Deslocamento Repasse:
-            </p>
-            <div
-              style={{
-                width: "100%",
-                border: `1px solid ${Cor.texto2 + 50}`,
-                padding: 10,
-                borderRadius: 14,
-              }}
-            >
-              <input
-                type="number"
-                style={{
-                  border: "none",
-                  outline: "none",
-                  backgroundColor: "transparent",
-                  width: "100%",
-                  color: Cor.texto1,
-                }}
-                value={valorDeslocamentoRepasse}
-                onChange={(e) => setValorDeslocamentoRepasse(e.target.value)}
-                placeholder="Digite aqui..."
-              />
-            </div>
-          </div>
-          <div
-            style={{ display: "flex", flexDirection: "column", width: "32%" }}
-          >
-            <p
-              style={{
-                fontSize: 14,
-                color: Cor.primariaTxt + 90,
-                fontWeight: "bold",
-                margin: 5,
-              }}
-            >
-              Valor Hora Parada Repasse:
-            </p>
-            <div
-              style={{
-                width: "100%",
-                border: `1px solid ${Cor.texto2 + 50}`,
-                padding: 10,
-                borderRadius: 14,
-              }}
-            >
-              <input
-                type="number"
-                style={{
-                  border: "none",
-                  outline: "none",
-                  backgroundColor: "transparent",
-                  width: "100%",
-                  color: Cor.texto1,
-                }}
-                value={valorHoraParadaRepasse}
-                onChange={(e) => setValorHoraParadaRepasse(e.target.value)}
-                placeholder="Digite aqui..."
-              />
-            </div>
-          </div>
-        </div>
-        {/* Parte 2 */}
-        {/* Parte 3 */}
-        <div
-          style={{
-            width: "100%",
-            display: "flex",
-            flexDirection: "row",
-            justifyContent: "space-between",
-          }}
-        >
-          <div
-            style={{ display: "flex", flexDirection: "column", width: "32%" }}
-          >
-            <p
-              style={{
-                fontSize: 14,
-                color: Cor.primariaTxt + 90,
-                fontWeight: "bold",
-                margin: 5,
-              }}
-            >
-              Valor Estacionamento:
-            </p>
-            <div
-              style={{
-                width: "100%",
-                border: `1px solid ${Cor.texto2 + 50}`,
-                padding: 10,
-                borderRadius: 14,
-              }}
-            >
-              <input
-                type="number"
-                style={{
-                  border: "none",
-                  outline: "none",
-                  backgroundColor: "transparent",
-                  width: "100%",
-                  color: Cor.texto1,
-                }}
-                value={valorEstacionamento}
-                onChange={(e) => setValorEstacionamento(e.target.value)}
-                placeholder="Digite aqui..."
-              />
-            </div>
-          </div>
-          <div
-            style={{ display: "flex", flexDirection: "column", width: "32%" }}
-          >
-            <p
-              style={{
-                fontSize: 14,
-                color: Cor.primariaTxt + 90,
-                fontWeight: "bold",
-                margin: 5,
-              }}
-            >
-              Valor Pedágio:
-            </p>
-            <div
-              style={{
-                width: "100%",
-                border: `1px solid ${Cor.texto2 + 50}`,
-                padding: 10,
-                borderRadius: 14,
-              }}
-            >
-              <input
-                type="number"
-                style={{
-                  border: "none",
-                  outline: "none",
-                  backgroundColor: "transparent",
-                  width: "100%",
-                  color: Cor.texto1,
-                }}
-                value={valorPedagio}
-                onChange={(e) => setValorPedagio(e.target.value)}
-                placeholder="Digite aqui..."
-              />
-            </div>
-          </div>
-          <div
-            style={{ display: "flex", flexDirection: "column", width: "32%" }}
-          >
-            <p
-              style={{
-                fontSize: 14,
-                color: Cor.primariaTxt + 90,
-                fontWeight: "bold",
-                margin: 5,
-              }}
-            >
-              Tempo Parado:
-            </p>
-            <div
-              style={{
-                width: "100%",
-                border: `1px solid ${Cor.texto2 + 50}`,
-                padding: 10,
-                borderRadius: 14,
-              }}
-            >
-              <input
-                type="number"
-                style={{
-                  border: "none",
-                  outline: "none",
-                  backgroundColor: "transparent",
-                  width: "100%",
-                  color: Cor.texto1,
-                }}
-                value={qntTempoParado}
-                onChange={(e) => setQntTempoParado(e.target.value)}
-                placeholder="Digite aqui..."
-              />
-            </div>
-          </div>
-        </div>
-        {/* Parte 3 */}
-        {/* Terceira Linha Valores */}
-        <div
-          style={{
-            width: "100%",
-            height: 1,
-            backgroundColor: Cor.texto2 + 90,
-          }}
-        />
-        {/* Observação do Operador */}
-        <div
-          style={{ display: "flex", flexDirection: "column", width: "100%" }}
-        >
-          <p
-            style={{
-              fontSize: 14,
-              color: Cor.primariaTxt + 90,
-              fontWeight: "bold",
-              margin: 5,
-            }}
-          >
-            Observação do Operador:
-          </p>
-          <div
-            style={{
-              width: "100%",
-              border: `1px solid ${Cor.texto2 + 50}`,
-              padding: 10,
-              borderRadius: 14,
-            }}
-          >
-            <input
-              type="text"
-              style={{
-                border: "none",
-                outline: "none",
-                backgroundColor: "transparent",
-                width: "100%",
-                color: Cor.texto1,
-              }}
-              value={observacao}
-              onChange={(e) => setObservacao(e.target.value)}
-              placeholder="Digite aqui..."
-            />
-          </div>
-        </div>
-        {/* Observação do Operador */}
-        <div
-          style={{
-            width: "100%",
-            height: 1,
-            backgroundColor: Cor.texto2 + 90,
-          }}
-        />
-        {/* Ações */}
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "row",
-            justifyContent: "space-between",
-            width: "100%",
-            gap: 10,
-          }}
-        >
-          <BtnVouchers $bg={Cor.atencao}>
-            <p>Cancelar Vouchers</p>
-          </BtnVouchers>
-          <BtnVouchers $bg={Cor.primaria} onClick={() => editarEmMassaFunc()}>
-            <p>{loading ? "Salvando..." : "Salvar para Todos"}</p>
-          </BtnVouchers>
-        </div>
-        {/* Ações */}
-      </CxModal>
-    </Overlay>
-  );
-}
+//   return (
+//     <Overlay
+//       $visivel={visivel}
+//       $bg={Cor.base}
+//       onClick={() => setVisivel(false)}
+//     >
+//       <CxModal
+//         $visivel={visivel}
+//         $bg={Cor.base}
+//         $border={Cor.texto2 + "50"}
+//         onClick={(e) => e.stopPropagation()}
+//       >
+//         <div
+//           style={{ display: "flex", flexDirection: "column", width: "100%" }}
+//         >
+//           <p
+//             style={{
+//               fontSize: 16,
+//               fontWeight: "normal",
+//               color: Cor.primariaTxt,
+//             }}
+//           >
+//             Edição em <strong>Massa</strong> de Vouchers
+//           </p>
+//           <p style={{ fontSize: 12, fontWeight: "normal" }}>
+//             Os Campos editados serão alterados em todos os vouchers anteriomente
+//             selecionados.
+//           </p>
+//           <div
+//             style={{
+//               width: "100%",
+//               height: 1,
+//               backgroundColor: Cor.secundaria,
+//             }}
+//           />
+//         </div>
+//         {/* Primeira Linha de Opcionais */}
+//         <div
+//           style={{
+//             display: "flex",
+//             flexDirection: "row",
+//             width: "100%",
+//             justifyContent: "space-between",
+//             alignItems: "center",
+//           }}
+//         >
+//           <div
+//             style={{ display: "flex", flexDirection: "column", width: "32%" }}
+//           >
+//             <p
+//               style={{
+//                 fontSize: 14,
+//                 color: Cor.primariaTxt + 90,
+//                 fontWeight: "bold",
+//                 margin: 5,
+//               }}
+//             >
+//               Natureza:
+//             </p>
+//             <div
+//               style={{
+//                 width: "100%",
+//                 border: `1px solid ${Cor.texto2 + 50}`,
+//                 padding: 10,
+//                 borderRadius: 14,
+//               }}
+//             >
+//               <select
+//                 name=""
+//                 id=""
+//                 style={{
+//                   outline: "none",
+//                   border: "none",
+//                   width: "100%",
+//                   backgroundColor: "transparent",
+//                   color: Cor.texto1,
+//                 }}
+//                 onChange={(e) => setNatureza(e.target.value)}
+//                 value={natureza}
+//               >
+//                 <option
+//                   value={""}
+//                   style={{ backgroundColor: Cor.base2, color: Cor.texto2 + 70 }}
+//                 >
+//                   Defina a Natureza
+//                 </option>
+//                 <option
+//                   value="Fixo"
+//                   style={{ backgroundColor: Cor.base2, color: Cor.texto2 }}
+//                 >
+//                   Fixo
+//                 </option>
+//                 <option
+//                   value="Extra"
+//                   style={{ backgroundColor: Cor.base2, color: Cor.texto2 }}
+//                 >
+//                   Extra
+//                 </option>
+//                 <option
+//                   value="Turno"
+//                   style={{ backgroundColor: Cor.base2, color: Cor.texto2 }}
+//                 >
+//                   Turno
+//                 </option>
+//               </select>
+//             </div>
+//           </div>
+//           <div
+//             style={{ display: "flex", flexDirection: "column", width: "32%" }}
+//           >
+//             <p
+//               style={{
+//                 fontSize: 14,
+//                 color: Cor.primariaTxt + 90,
+//                 fontWeight: "bold",
+//                 margin: 5,
+//               }}
+//             >
+//               Tipo da Corrida:
+//             </p>
+//             <div
+//               style={{
+//                 width: "100%",
+//                 border: `1px solid ${Cor.texto2 + 50}`,
+//                 padding: 10,
+//                 borderRadius: 14,
+//               }}
+//             >
+//               <select
+//                 name=""
+//                 id=""
+//                 style={{
+//                   outline: "none",
+//                   border: "none",
+//                   width: "100%",
+//                   backgroundColor: "transparent",
+//                   color: Cor.texto1,
+//                 }}
+//                 onChange={(e) => setTipoCorrida(e.target.value)}
+//                 value={tipoCorrida}
+//               >
+//                 <option
+//                   value={""}
+//                   style={{ backgroundColor: Cor.base2, color: Cor.texto2 + 70 }}
+//                 >
+//                   Defina o tipo da Corrida
+//                 </option>
+//                 <option
+//                   value="Entrada"
+//                   style={{ backgroundColor: Cor.base2, color: Cor.texto2 }}
+//                 >
+//                   Entrada
+//                 </option>
+//                 <option
+//                   value="Saida"
+//                   style={{ backgroundColor: Cor.base2, color: Cor.texto2 }}
+//                 >
+//                   Saída
+//                 </option>
+//               </select>
+//             </div>
+//           </div>
+//           <div
+//             style={{ display: "flex", flexDirection: "column", width: "32%" }}
+//           >
+//             <p
+//               style={{
+//                 fontSize: 14,
+//                 color: Cor.primariaTxt + 90,
+//                 fontWeight: "bold",
+//                 margin: 5,
+//               }}
+//             >
+//               Status Voucher:
+//             </p>
+//             <div
+//               style={{
+//                 width: "100%",
+//                 border: `1px solid ${Cor.texto2 + 50}`,
+//                 padding: 10,
+//                 borderRadius: 14,
+//               }}
+//             >
+//               <select
+//                 name=""
+//                 id=""
+//                 style={{
+//                   outline: "none",
+//                   border: "none",
+//                   width: "100%",
+//                   backgroundColor: "transparent",
+//                   color: Cor.texto1,
+//                 }}
+//                 onChange={(e) => setStatus(e.target.value)}
+//                 value={status}
+//               >
+//                 <option
+//                   value={""}
+//                   style={{ backgroundColor: Cor.base2, color: Cor.texto2 + 70 }}
+//                 >
+//                   Defina o status do Vouchers
+//                 </option>
+//                 <option
+//                   value="Aberto"
+//                   style={{ backgroundColor: Cor.base2, color: Cor.texto2 }}
+//                 >
+//                   Aberto
+//                 </option>
+//                 <option
+//                   value="Concluido"
+//                   style={{ backgroundColor: Cor.base2, color: Cor.texto2 }}
+//                 >
+//                   Concluido
+//                 </option>
+//                 <option
+//                   value="Cancelado"
+//                   style={{ backgroundColor: Cor.base2, color: Cor.texto2 }}
+//                 >
+//                   Cancelado
+//                 </option>
+//               </select>
+//             </div>
+//           </div>
+//         </div>
+//         {/* Primeira Linha de Opcionais */}
+//         <div
+//           style={{
+//             width: "100%",
+//             height: 1,
+//             backgroundColor: Cor.texto2 + 90,
+//           }}
+//         />
+//         {/* Segunda Linha de Opcionais */}
+//         <div
+//           style={{
+//             display: "flex",
+//             flexDirection: "row",
+//             width: "100%",
+//             justifyContent: "space-evenly",
+//             alignItems: "center",
+//           }}
+//         >
+//           <div
+//             style={{ display: "flex", flexDirection: "column", width: "32%" }}
+//           >
+//             <p
+//               style={{
+//                 fontSize: 14,
+//                 color: Cor.primariaTxt + 90,
+//                 fontWeight: "bold",
+//                 margin: 5,
+//               }}
+//             >
+//               Motorista:
+//             </p>
+//             <div
+//               style={{
+//                 width: "100%",
+//                 border: `1px solid ${Cor.texto2 + 50}`,
+//                 padding: 10,
+//                 borderRadius: 14,
+//               }}
+//             >
+//               <select
+//                 name=""
+//                 id=""
+//                 style={{
+//                   outline: "none",
+//                   border: "none",
+//                   width: "100%",
+//                   backgroundColor: "transparent",
+//                   color: Cor.texto1,
+//                 }}
+//                 onChange={(e) => setMotoristaId(e.target.value)}
+//                 value={motoristaId}
+//               >
+//                 <option
+//                   value={""}
+//                   style={{ backgroundColor: Cor.base2, color: Cor.texto2 + 70 }}
+//                 >
+//                   Selecione o Motorista
+//                 </option>
+//                 {listaMotoristas?.map((m: any) => {
+//                   return (
+//                     <option
+//                       key={m.id}
+//                       value={m.id}
+//                       style={{
+//                         backgroundColor: Cor.base2,
+//                         color: Cor.texto2,
+//                       }}
+//                     >
+//                       {m.nome}
+//                     </option>
+//                   );
+//                 })}
+//               </select>
+//             </div>
+//           </div>
+//           <div
+//             style={{ display: "flex", flexDirection: "column", width: "32%" }}
+//           >
+//             <p
+//               style={{
+//                 fontSize: 14,
+//                 color: Cor.primariaTxt + 90,
+//                 fontWeight: "bold",
+//                 margin: 5,
+//               }}
+//             >
+//               Data Programada:
+//             </p>
+//             <div
+//               style={{
+//                 width: "100%",
+//                 border: `1px solid ${Cor.texto2 + 50}`,
+//                 padding: 10,
+//                 borderRadius: 14,
+//               }}
+//             >
+//               <input
+//                 type="datetime-local"
+//                 style={{
+//                   border: "none",
+//                   outline: "none",
+//                   backgroundColor: "transparent",
+//                   width: "100%",
+//                   color: Cor.texto1,
+//                 }}
+//                 value={dataHoraProgramado}
+//                 onChange={(e) => setDataHoraProgramado(e.target.value)}
+//               />
+//             </div>
+//           </div>
+//         </div>
+//         {/* Segunda Linha de Opcionais */}
+//         <div
+//           style={{
+//             width: "100%",
+//             height: 1,
+//             backgroundColor: Cor.texto2 + 90,
+//           }}
+//         />
+//         {/* Terceira Linha Valores */}
+//         {/* Parte 1 */}
+//         <div
+//           style={{
+//             width: "100%",
+//             display: "flex",
+//             flexDirection: "row",
+//             justifyContent: "space-between",
+//           }}
+//         >
+//           <div
+//             style={{ display: "flex", flexDirection: "column", width: "32%" }}
+//           >
+//             <p
+//               style={{
+//                 fontSize: 14,
+//                 color: Cor.primariaTxt + 90,
+//                 fontWeight: "bold",
+//                 margin: 5,
+//               }}
+//             >
+//               Valor Viagem:
+//             </p>
+//             <div
+//               style={{
+//                 width: "100%",
+//                 border: `1px solid ${Cor.texto2 + 50}`,
+//                 padding: 10,
+//                 borderRadius: 14,
+//               }}
+//             >
+//               <input
+//                 type="number"
+//                 style={{
+//                   border: "none",
+//                   outline: "none",
+//                   backgroundColor: "transparent",
+//                   width: "100%",
+//                   color: Cor.texto1,
+//                 }}
+//                 value={valorViagem}
+//                 onChange={(e) => setValorViagem(e.target.value)}
+//                 placeholder="Digite aqui..."
+//               />
+//             </div>
+//           </div>
+//           <div
+//             style={{ display: "flex", flexDirection: "column", width: "32%" }}
+//           >
+//             <p
+//               style={{
+//                 fontSize: 14,
+//                 color: Cor.primariaTxt + 90,
+//                 fontWeight: "bold",
+//                 margin: 5,
+//               }}
+//             >
+//               Valor Deslocamento:
+//             </p>
+//             <div
+//               style={{
+//                 width: "100%",
+//                 border: `1px solid ${Cor.texto2 + 50}`,
+//                 padding: 10,
+//                 borderRadius: 14,
+//               }}
+//             >
+//               <input
+//                 type="number"
+//                 style={{
+//                   border: "none",
+//                   outline: "none",
+//                   backgroundColor: "transparent",
+//                   width: "100%",
+//                   color: Cor.texto1,
+//                 }}
+//                 value={valorDeslocamento}
+//                 onChange={(e) => setValorDeslocamento(e.target.value)}
+//                 placeholder="Digite aqui..."
+//               />
+//             </div>
+//           </div>
+//           <div
+//             style={{ display: "flex", flexDirection: "column", width: "32%" }}
+//           >
+//             <p
+//               style={{
+//                 fontSize: 14,
+//                 color: Cor.primariaTxt + 90,
+//                 fontWeight: "bold",
+//                 margin: 5,
+//               }}
+//             >
+//               Valor Hora Parada:
+//             </p>
+//             <div
+//               style={{
+//                 width: "100%",
+//                 border: `1px solid ${Cor.texto2 + 50}`,
+//                 padding: 10,
+//                 borderRadius: 14,
+//               }}
+//             >
+//               <input
+//                 type="number"
+//                 style={{
+//                   border: "none",
+//                   outline: "none",
+//                   backgroundColor: "transparent",
+//                   width: "100%",
+//                   color: Cor.texto1,
+//                 }}
+//                 value={valorHoraParada}
+//                 onChange={(e) => setValorHoraParada(e.target.value)}
+//                 placeholder="Digite aqui..."
+//               />
+//             </div>
+//           </div>
+//         </div>
+//         {/* Parte 1 */}
+//         {/* Parte 2 */}
+//         <div
+//           style={{
+//             width: "100%",
+//             display: "flex",
+//             flexDirection: "row",
+//             justifyContent: "space-between",
+//           }}
+//         >
+//           <div
+//             style={{ display: "flex", flexDirection: "column", width: "32%" }}
+//           >
+//             <p
+//               style={{
+//                 fontSize: 14,
+//                 color: Cor.primariaTxt + 90,
+//                 fontWeight: "bold",
+//                 margin: 5,
+//               }}
+//             >
+//               Valor Viagem Repasse:
+//             </p>
+//             <div
+//               style={{
+//                 width: "100%",
+//                 border: `1px solid ${Cor.texto2 + 50}`,
+//                 padding: 10,
+//                 borderRadius: 14,
+//               }}
+//             >
+//               <input
+//                 type="number"
+//                 style={{
+//                   border: "none",
+//                   outline: "none",
+//                   backgroundColor: "transparent",
+//                   width: "100%",
+//                   color: Cor.texto1,
+//                 }}
+//                 value={valorViagemRepasse}
+//                 onChange={(e) => setValorViagemRepasse(e.target.value)}
+//                 placeholder="Digite aqui..."
+//               />
+//             </div>
+//           </div>
+//           <div
+//             style={{ display: "flex", flexDirection: "column", width: "32%" }}
+//           >
+//             <p
+//               style={{
+//                 fontSize: 14,
+//                 color: Cor.primariaTxt + 90,
+//                 fontWeight: "bold",
+//                 margin: 5,
+//               }}
+//             >
+//               Valor Deslocamento Repasse:
+//             </p>
+//             <div
+//               style={{
+//                 width: "100%",
+//                 border: `1px solid ${Cor.texto2 + 50}`,
+//                 padding: 10,
+//                 borderRadius: 14,
+//               }}
+//             >
+//               <input
+//                 type="number"
+//                 style={{
+//                   border: "none",
+//                   outline: "none",
+//                   backgroundColor: "transparent",
+//                   width: "100%",
+//                   color: Cor.texto1,
+//                 }}
+//                 value={valorDeslocamentoRepasse}
+//                 onChange={(e) => setValorDeslocamentoRepasse(e.target.value)}
+//                 placeholder="Digite aqui..."
+//               />
+//             </div>
+//           </div>
+//           <div
+//             style={{ display: "flex", flexDirection: "column", width: "32%" }}
+//           >
+//             <p
+//               style={{
+//                 fontSize: 14,
+//                 color: Cor.primariaTxt + 90,
+//                 fontWeight: "bold",
+//                 margin: 5,
+//               }}
+//             >
+//               Valor Hora Parada Repasse:
+//             </p>
+//             <div
+//               style={{
+//                 width: "100%",
+//                 border: `1px solid ${Cor.texto2 + 50}`,
+//                 padding: 10,
+//                 borderRadius: 14,
+//               }}
+//             >
+//               <input
+//                 type="number"
+//                 style={{
+//                   border: "none",
+//                   outline: "none",
+//                   backgroundColor: "transparent",
+//                   width: "100%",
+//                   color: Cor.texto1,
+//                 }}
+//                 value={valorHoraParadaRepasse}
+//                 onChange={(e) => setValorHoraParadaRepasse(e.target.value)}
+//                 placeholder="Digite aqui..."
+//               />
+//             </div>
+//           </div>
+//         </div>
+//         {/* Parte 2 */}
+//         {/* Parte 3 */}
+//         <div
+//           style={{
+//             width: "100%",
+//             display: "flex",
+//             flexDirection: "row",
+//             justifyContent: "space-between",
+//           }}
+//         >
+//           <div
+//             style={{ display: "flex", flexDirection: "column", width: "32%" }}
+//           >
+//             <p
+//               style={{
+//                 fontSize: 14,
+//                 color: Cor.primariaTxt + 90,
+//                 fontWeight: "bold",
+//                 margin: 5,
+//               }}
+//             >
+//               Valor Estacionamento:
+//             </p>
+//             <div
+//               style={{
+//                 width: "100%",
+//                 border: `1px solid ${Cor.texto2 + 50}`,
+//                 padding: 10,
+//                 borderRadius: 14,
+//               }}
+//             >
+//               <input
+//                 type="number"
+//                 style={{
+//                   border: "none",
+//                   outline: "none",
+//                   backgroundColor: "transparent",
+//                   width: "100%",
+//                   color: Cor.texto1,
+//                 }}
+//                 value={valorEstacionamento}
+//                 onChange={(e) => setValorEstacionamento(e.target.value)}
+//                 placeholder="Digite aqui..."
+//               />
+//             </div>
+//           </div>
+//           <div
+//             style={{ display: "flex", flexDirection: "column", width: "32%" }}
+//           >
+//             <p
+//               style={{
+//                 fontSize: 14,
+//                 color: Cor.primariaTxt + 90,
+//                 fontWeight: "bold",
+//                 margin: 5,
+//               }}
+//             >
+//               Valor Pedágio:
+//             </p>
+//             <div
+//               style={{
+//                 width: "100%",
+//                 border: `1px solid ${Cor.texto2 + 50}`,
+//                 padding: 10,
+//                 borderRadius: 14,
+//               }}
+//             >
+//               <input
+//                 type="number"
+//                 style={{
+//                   border: "none",
+//                   outline: "none",
+//                   backgroundColor: "transparent",
+//                   width: "100%",
+//                   color: Cor.texto1,
+//                 }}
+//                 value={valorPedagio}
+//                 onChange={(e) => setValorPedagio(e.target.value)}
+//                 placeholder="Digite aqui..."
+//               />
+//             </div>
+//           </div>
+//           <div
+//             style={{ display: "flex", flexDirection: "column", width: "32%" }}
+//           >
+//             <p
+//               style={{
+//                 fontSize: 14,
+//                 color: Cor.primariaTxt + 90,
+//                 fontWeight: "bold",
+//                 margin: 5,
+//               }}
+//             >
+//               Tempo Parado:
+//             </p>
+//             <div
+//               style={{
+//                 width: "100%",
+//                 border: `1px solid ${Cor.texto2 + 50}`,
+//                 padding: 10,
+//                 borderRadius: 14,
+//               }}
+//             >
+//               <input
+//                 type="number"
+//                 style={{
+//                   border: "none",
+//                   outline: "none",
+//                   backgroundColor: "transparent",
+//                   width: "100%",
+//                   color: Cor.texto1,
+//                 }}
+//                 value={qntTempoParado}
+//                 onChange={(e) => setQntTempoParado(e.target.value)}
+//                 placeholder="Digite aqui..."
+//               />
+//             </div>
+//           </div>
+//         </div>
+//         {/* Parte 3 */}
+//         {/* Terceira Linha Valores */}
+//         <div
+//           style={{
+//             width: "100%",
+//             height: 1,
+//             backgroundColor: Cor.texto2 + 90,
+//           }}
+//         />
+//         {/* Observação do Operador */}
+//         <div
+//           style={{ display: "flex", flexDirection: "column", width: "100%" }}
+//         >
+//           <p
+//             style={{
+//               fontSize: 14,
+//               color: Cor.primariaTxt + 90,
+//               fontWeight: "bold",
+//               margin: 5,
+//             }}
+//           >
+//             Observação do Operador:
+//           </p>
+//           <div
+//             style={{
+//               width: "100%",
+//               border: `1px solid ${Cor.texto2 + 50}`,
+//               padding: 10,
+//               borderRadius: 14,
+//             }}
+//           >
+//             <input
+//               type="text"
+//               style={{
+//                 border: "none",
+//                 outline: "none",
+//                 backgroundColor: "transparent",
+//                 width: "100%",
+//                 color: Cor.texto1,
+//               }}
+//               value={observacao}
+//               onChange={(e) => setObservacao(e.target.value)}
+//               placeholder="Digite aqui..."
+//             />
+//           </div>
+//         </div>
+//         {/* Observação do Operador */}
+//         <div
+//           style={{
+//             width: "100%",
+//             height: 1,
+//             backgroundColor: Cor.texto2 + 90,
+//           }}
+//         />
+//         {/* Ações */}
+//         <div
+//           style={{
+//             display: "flex",
+//             flexDirection: "row",
+//             justifyContent: "space-between",
+//             width: "100%",
+//             gap: 10,
+//           }}
+//         >
+//           <BtnVouchers $bg={Cor.atencao}>
+//             <p>Cancelar Vouchers</p>
+//           </BtnVouchers>
+//           <BtnVouchers $bg={Cor.primaria} onClick={() => editarEmMassaFunc()}>
+//             <p>{loading ? "Salvando..." : "Salvar para Todos"}</p>
+//           </BtnVouchers>
+//         </div>
+//         {/* Ações */}
+//       </CxModal>
+//     </Overlay>
+//   );
+// }
 
-interface BtnVouchersProps {
-  $bg: string;
-}
+// interface BtnVouchersProps {
+//   $bg: string;
+// }
 
-const BtnVouchers = styled.div<BtnVouchersProps>`
-  width: 15%;
-  padding: 10px;
-  background-color: ${({ $bg }) => $bg + 50};
-  border-radius: 14px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  color: ${({ $bg }) => $bg};
-  border: 1px solid ${({ $bg }) => $bg + 50};
-  transition: all 0.3s ease-in-out;
-  cursor: pointer;
-  user-select: none;
+// const BtnVouchers = styled.div<BtnVouchersProps>`
+//   width: 15%;
+//   padding: 10px;
+//   background-color: ${({ $bg }) => $bg + 50};
+//   border-radius: 14px;
+//   display: flex;
+//   justify-content: center;
+//   align-items: center;
+//   color: ${({ $bg }) => $bg};
+//   border: 1px solid ${({ $bg }) => $bg + 50};
+//   transition: all 0.3s ease-in-out;
+//   cursor: pointer;
+//   user-select: none;
 
-  &:hover {
-    background-color: ${({ $bg }) => $bg + 90};
-    scale: 1.02;
-  }
+//   &:hover {
+//     background-color: ${({ $bg }) => $bg + 90};
+//     scale: 1.02;
+//   }
 
-  &:active {
-    background-color: ${({ $bg }) => $bg + 70};
-    scale: 0.98;
-  }
-`;
+//   &:active {
+//     background-color: ${({ $bg }) => $bg + 70};
+//     scale: 0.98;
+//   }
+// `;
 
 interface CardProps {
   $cor: string;

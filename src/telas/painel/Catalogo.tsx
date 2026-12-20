@@ -7,7 +7,7 @@ import "./catalogo.css";
 
 const consulta = gql`
   query CatalogoPainel {
-    catalogoCarros { cores marcas { id nome modelos { id nome pasta fotosPorCor { cor versao } } } }
+    catalogoCarros { avisoFotos cores marcas { id nome modelos { id nome pasta fotosPorCor { cor versao } } } }
   }
 `;
 const novaMarca = gql`
@@ -20,7 +20,7 @@ const novoModelo = gql`
 `;
 type Modelo = { id: string; nome: string; pasta: string | null; fotosPorCor: { cor: string; versao: number }[] };
 type Marca = { id: string; nome: string; modelos: Modelo[] };
-type Dados = { catalogoCarros: { marcas: Marca[]; cores: string[] } };
+type Dados = { catalogoCarros: { marcas: Marca[]; cores: string[]; avisoFotos: string | null } };
 type Foto = { modelo: Modelo; marca: string; cor: string };
 type Props = { token: string; owner: boolean; sair: () => void };
 const normalizar = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/_/g," ");
@@ -43,7 +43,7 @@ function Imagem({ foto, versao }: { foto: Foto; versao?: number }) {
 
 export function Catalogo({ token, owner, sair }: Props) {
   const op = acesso(token);
-  const { data, loading, error, refetch } = useQuery<Dados>(consulta, op);
+  const { data, loading, error, refetch } = useQuery<Dados>(consulta, { ...op, notifyOnNetworkStatusChange: true });
   const [marca, setMarca] = useState("");
   const [modelo, setModelo] = useState("");
   const [cor, setCor] = useState("");
@@ -124,14 +124,20 @@ export function Catalogo({ token, owner, sair }: Props) {
   }
 
   if (!data) return loading ? <p>Carregando catálogo…</p> : <>
-    <p role="alert">Não foi possível carregar o catálogo.</p><button onClick={() => refetch()}>Tentar novamente</button>
+    <p role="alert">{error?.graphQLErrors.some(e => e.extensions?.code === "GRAPHQL_VALIDATION_FAILED")
+      ? "A API não reconheceu a consulta do catálogo. Confira a versão publicada."
+      : "Não foi possível carregar o catálogo."}</p>
+    <button onClick={() => void refetch().catch(() => undefined)}>Tentar novamente</button>
   </>;
-  const { marcas, cores } = data.catalogoCarros;
+  const { marcas, cores, avisoFotos } = data.catalogoCarros;
   const modelos = marcas.filter(m => !marca || m.id === marca)
     .flatMap(m => m.modelos.map(item => ({ modelo: item, marca: m.nome, marcaId: m.id })));
   const resultados = modelos.filter(m => (!modelo || modelo === m.modelo.id) &&
     normalizar(m.marca + " " + m.modelo.nome).includes(normalizar(busca.trim())));
-  const fotos = resultados.flatMap(m => (cor ? [cor] : m.modelo.fotosPorCor.map(item => item.cor)).map(c => ({ ...m, cor: c })));
+  const fotos = resultados.flatMap(m => {
+    const opcoes = avisoFotos ? cores.slice(0, 6) : m.modelo.fotosPorCor.map(item => item.cor);
+    return (cor ? [cor] : opcoes).map(c => ({ ...m, cor: c }));
+  });
   const paginas = marca ? 1 : Math.ceil(fotos.length / limite);
   const atual = Math.min(pagina, Math.max(0, paginas - 1));
   const fotosVisiveis = marca ? fotos : fotos.slice(atual * limite, (atual + 1) * limite);
@@ -149,6 +155,12 @@ export function Catalogo({ token, owner, sair }: Props) {
         <button disabled={!marcas.length} className="nfPrincipal" onClick={() => abrir("modelo")}>+ Novo modelo</button>
       </div>}
     </header>
+    {avisoFotos && <section role="status">
+      <p>{avisoFotos} A galeria tenta abrir as fotos públicas diretamente. Algumas cores podem não ter foto.</p>
+      <button disabled={loading} onClick={() => void refetch().catch(() => undefined)}>
+        {loading ? "Consultando…" : "Tentar listar fotos novamente"}
+      </button>
+    </section>}
     <section className="nfFiltros" aria-label="Filtros do catálogo">
       <label>Pesquisar<input type="search" placeholder="Marca ou modelo" value={busca}
         onChange={e => { setBusca(e.target.value); setPagina(0); }}/></label>
@@ -160,7 +172,7 @@ export function Catalogo({ token, owner, sair }: Props) {
         {modelos.map(m => <option key={m.modelo.id} value={m.modelo.id}>{marca ? "" : m.marca + " · "}{m.modelo.nome}</option>)}
       </select></label>
       <label>Cor<select value={cor} onChange={e => { setCor(e.target.value); setPagina(0); }}>
-        <option value="">Cores Existentes</option>
+        <option value="">{avisoFotos ? "6 cores principais" : "Cores existentes"}</option>
         {cores.map(c => <option key={c} value={c}>{titulo(c)}</option>)}
       </select></label>
       <button onClick={limpar}>Limpar</button>
@@ -178,7 +190,8 @@ export function Catalogo({ token, owner, sair }: Props) {
       {owner && " Selecione uma cor para enviar uma foto."}</p>}
     <div className="nfGaleria">{fotosVisiveis.map(f => (
       <article key={chave(f)}>
-        <div className="nfFoto"><Imagem foto={f} versao={versoes[chave(f)]} key={versoes[chave(f)]}/></div>
+        <div className="nfFoto"><Imagem foto={f} versao={versoes[chave(f)]}
+          key={versoes[chave(f)] ?? (avisoFotos ? "publica" : "catalogo")}/></div>
         <div><small>{f.marca}</small><h2>{f.modelo.nome}</h2>
           <footer><span>{titulo(f.cor)}</span>{owner && cores.includes(f.cor) && <button disabled={!f.modelo.pasta}
             onClick={() => abrir(f)} aria-label={["Atualizar foto", f.marca, f.modelo.nome, f.cor].join(" ")}>

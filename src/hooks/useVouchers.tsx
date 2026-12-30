@@ -834,6 +834,121 @@ export function useVouchersFiltrados(filtro: any) {
   };
 }
 
+const GET_PAGINA_VOUCHERS_RELATORIO = gql`
+  query PaginaVouchersRelatorio($filtro: FiltroVouchersInput!, $pagina: Int!, $limite: Int!) {
+    vouchersPaginaRelatorio(filtro: $filtro, pagina: $pagina, limite: $limite) {
+      total
+      vouchers {
+        id
+        carroId
+        origem
+        destino
+        dataHoraProgramado
+        dataHoraConclusao
+        valorViagem
+        valorViagemRepasse
+        valorDeslocamento
+        valorDeslocamentoRepasse
+        valorHoraParada
+        valorHoraParadaRepasse
+        valorPedagio
+        valorEstacionamento
+        qntTempoParado
+        natureza
+        tipoCorrida
+        status
+        observacaoMotorista
+        observacao
+        empresaCliente {
+          id
+          nome
+          fotoLogoCliente
+        }
+        unidadeCliente {
+          id
+          nome
+        }
+        motorista {
+          id
+          nome
+        }
+        adminUsuario {
+          id
+          nome
+        }
+        solicitante {
+          id
+          nome
+        }
+        dataHoraValidacao
+        validacaoCliente
+        validador {
+          id
+          nome
+        }
+        modeloFixo {
+          id
+          nomeModelo
+        }
+        modeloTurno {
+          id
+          nomeModelo
+        }
+        rota {
+          id
+          tributacao
+          origem
+          destino
+        }
+      }
+    }
+  }
+`;
+
+const GET_RESUMO_VOUCHERS_RELATORIO = gql`
+  query ResumoVouchersRelatorio($filtro: FiltroVouchersInput!) {
+    resumoVouchersRelatorio(filtro: $filtro) {
+      viagem
+      viagemRepasse
+      deslocamento
+      deslocamentoRepasse
+      pedagio
+      horaParada
+      horaParadaRepasse
+      qntHP
+      totalMotoristas
+      totalFixos
+      totalExtras
+      totalTurnos
+    }
+  }
+`;
+
+export function usePaginaVouchersRelatorio(filtro: any, pagina: number, limite: number, buscaPorId: boolean) {
+  const skip = !filtro?.operadoraId || buscaPorId;
+  const consulta = useQuery(GET_PAGINA_VOUCHERS_RELATORIO, {
+    variables: { filtro, pagina, limite },
+    fetchPolicy: "network-only",
+    notifyOnNetworkStatusChange: true,
+    skip,
+  });
+  const resumo = useQuery(GET_RESUMO_VOUCHERS_RELATORIO, {
+    variables: { filtro },
+    fetchPolicy: "network-only",
+    skip,
+  });
+
+  return {
+    lista: consulta.data?.vouchersPaginaRelatorio?.vouchers,
+    total: consulta.data?.vouchersPaginaRelatorio?.total,
+    loading: consulta.loading,
+    error: consulta.error,
+    resumo: resumo.data?.resumoVouchersRelatorio,
+    erroResumo: resumo.error,
+    refetch: () => Promise.all([consulta.refetch(), resumo.refetch()]),
+  };
+}
+
 const GET_VOUCHERS_RANKING = gql`
   query VouchersFiltrados($filtro: FiltroVouchersInput!) {
     vouchersFiltrados(filtro: $filtro) {
